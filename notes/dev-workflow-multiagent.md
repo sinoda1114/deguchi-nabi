@@ -31,9 +31,7 @@ git worktree remove ../deguchi-nabi-<topic>   # マージ後に撤去
 
 - **誰も main に直接 commit / push しない**。例外なし。
 - 機能は feature ブランチ → **PR → マージ**。
-- マージ前に **2 段ゲート**（`/ai-review` → コミット → `/security-review`）を通す。
-- 2 段ゲートはスコープが違う: `/ai-review` = 未コミット差分、`/security-review` = ブランチ全体（`origin/HEAD` 差分）。
-  直列で回す。worktree 運用では skill を **worktree 側で実行**する（cwd の現在ブランチを見るため）。
+- マージ前に CI が緑であることを確認する。push 前の専用ゲートは置かない（開発の進め方は下の「開発の進め方（pstack）」に従う）。
 - コンフリクトは feature 側で `git merge origin/main`（or rebase）して解消してから PR を出す。
 
 ## 3. デプロイは「git 駆動・単一オーナー」（手動 CLI 禁止）
@@ -59,3 +57,13 @@ git worktree remove ../deguchi-nabi-<topic>   # マージ後に撤去
 - マージ依頼・状態言及の前に `gh pr list --state open` を実行し、その出力を正とする。
 - 番人はマージ前に `gh pr view <N> --json state,mergedAt` で確認（MERGED なら何もしない）。
 - 依頼側も「PR #N マージして」の前に `gh pr list` で番号と未マージを確認する。
+
+## 7. 開発の進め方（pstack）
+
+- 計画・設計・TDD・検証・レビューなど、コードを書く開発の進め方は **pstack**（poteto-mode）に従う。push 前の専用ゲートは置かない。
+- コードを書く・直す・調べる開発タスクを受けたら、指示がなくても次を Read して従う。
+  - Claude Code: `<pstack>/docs/harness/claude-code.md`（読み替え表）と `<pstack>/skills/poteto-mode/SKILL.md`（本体）。
+    `<pstack>` は `~/.claude/plugins/installed_plugins.json` の `pstack@cursor-plugins` の `installPath`。クラウドでは `.claude/pstack/`。
+  - Cursor: pstack プラグインをそのまま使う。
+- 言語・確認の規律・スキーマ変更の承認・ブランチ運用は、`~/.claude/CLAUDE.md` と本リポの指示が pstack より優先する。
+- 検証（`tsc` / `eslint` / `test`）は AI 自身が実行し PASS / FAIL を示す。ユーザーをテスターにしない。
