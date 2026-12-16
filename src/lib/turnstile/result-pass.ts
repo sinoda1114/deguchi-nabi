@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { isDeployedOnVercel } from "@/lib/runtime/deployment";
 import { claimOnce } from "@/lib/rate-limit/ip-rate-limit";
 import {
@@ -24,9 +24,14 @@ const MAX_PASS_LENGTH = 1024;
 const KEY_LABEL = "deguchi-nabi:route-result-pass:v1";
 
 interface PassPayload {
-  q: string;
+  /** 検索条件のハッシュ。条件そのものを埋め込むと長い駅名でパスが長くなりすぎる。 */
+  h: string;
   exp: number;
   n: string;
+}
+
+function queryHash(query: RouteSearchQuery): string {
+  return createHash("sha256").update(routeSearchQueryToParams(query).toString()).digest("base64url");
 }
 
 function sign(encodedPayload: string, secret: string): Buffer {
@@ -39,7 +44,7 @@ export function issueResultPass(query: RouteSearchQuery, nowMs: number = Date.no
   const secret = getTurnstileSecret();
   if (!secret) return null;
   const payload: PassPayload = {
-    q: routeSearchQueryToParams(query).toString(),
+    h: queryHash(query),
     exp: Math.floor(nowMs / 1000) + PASS_TTL_SECONDS,
     n: randomBytes(16).toString("base64url"),
   };
@@ -61,15 +66,17 @@ function readResultPass(
   const actual = Buffer.from(signature, "base64url");
   if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return null;
 
-  let payload: PassPayload;
+  let payload: Partial<PassPayload>;
   try {
-    payload = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")) as PassPayload;
+    payload = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")) as Partial<PassPayload>;
   } catch {
     return null;
   }
-  if (payload.q !== routeSearchQueryToParams(query).toString()) return null;
-  if (!(payload.exp * 1000 > nowMs)) return null;
-  return payload;
+  const { h, exp, n } = payload;
+  if (typeof h !== "string" || typeof exp !== "number" || typeof n !== "string") return null;
+  if (h !== queryHash(query)) return null;
+  if (!(exp * 1000 > nowMs)) return null;
+  return { h, exp, n };
 }
 
 /**

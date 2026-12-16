@@ -50,6 +50,20 @@ describe("結果パス", () => {
     expect(await checkResultAccess(pass, QUERY, NOW + 2_000)).toBe("challenge");
   });
 
+  test("上限いっぱい(40字)の駅名どうしの検索でも発行したパスが通る", async () => {
+    const longName = (name: string) =>
+      `hr_${encodeURIComponent(name.repeat(40))}_139.6199_35.4658`;
+    const query: RouteSearchQuery = {
+      origin: { type: "station", stationId: longName("鷲") },
+      destination: { type: "station", stationId: longName("鷹") },
+      mode: "accessible",
+    };
+
+    const pass = issueResultPass(query, NOW);
+
+    expect(await checkResultAccess(pass, query, NOW)).toBe("granted");
+  });
+
   test("パスが無ければ Turnstile を求める", async () => {
     expect(await checkResultAccess(undefined, QUERY, NOW)).toBe("challenge");
     expect(executeMock).not.toHaveBeenCalled();
@@ -75,7 +89,7 @@ describe("結果パス", () => {
     const pass = issueResultPass(QUERY, NOW)!;
     const [payload, signature] = pass.split(".");
     const forgedPayload = Buffer.from(
-      JSON.stringify({ q: "originType=home_station", exp: 9_999_999_999, n: "x" })
+      JSON.stringify({ h: "x", exp: 9_999_999_999, n: "x" })
     ).toString("base64url");
 
     expect(await checkResultAccess(`${forgedPayload}.${signature}`, QUERY, NOW)).toBe("challenge");
