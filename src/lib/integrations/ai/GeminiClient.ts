@@ -1,3 +1,5 @@
+import type { OutputTokenBudget } from "./output-token-budget";
+
 const REQUEST_TIMEOUT_MS = 15000;
 // Google Search Grounding は実際にWeb検索を行うため、単発の構造化生成より大幅に時間がかかる
 // (西谷駅→国際センター駅(名駅)のような遠距離・同名駅の曖昧性解消が絡む検索で実測35秒超)。
@@ -16,6 +18,7 @@ function generateUrl(model: string): string {
 
 interface GeminiCandidate {
   content?: { parts?: { text?: string }[] };
+  finishReason?: string;
   groundingMetadata?: { webSearchQueries?: string[] };
 }
 
@@ -46,7 +49,11 @@ async function callGemini(
     }
 
     const data = (await res.json()) as GeminiResponse;
-    return data.candidates?.[0] ?? null;
+    const candidate = data.candidates?.[0] ?? null;
+    if (candidate?.finishReason === "MAX_TOKENS") {
+      console.info("[gemini]", { event: "gemini_max_tokens", model });
+    }
+    return candidate;
   } catch {
     return null;
   }
@@ -66,13 +73,15 @@ export async function generateStructuredContent<T>(
   apiKey: string,
   prompt: string,
   responseSchema: object,
-  model: string
+  model: string,
+  maxOutputTokens: number
 ): Promise<T | null> {
   const candidate = await callGemini(apiKey, model, {
     contents: [{ parts: [{ text: prompt }] }],
     generationConfig: {
       responseMimeType: "application/json",
       responseSchema,
+      maxOutputTokens,
     },
   });
 
@@ -102,6 +111,7 @@ export async function searchAndGenerateStructuredContent<T>(
   extractionInstruction: string,
   responseSchema: object,
   model: string,
+  budget: OutputTokenBudget,
   searchTimeoutMs: number = SEARCH_REQUEST_TIMEOUT_MS
 ): Promise<T | null> {
   const searchCandidate = await callGemini(
@@ -110,6 +120,7 @@ export async function searchAndGenerateStructuredContent<T>(
     {
       contents: [{ parts: [{ text: searchPrompt }] }],
       tools: [{ google_search: {} }],
+      generationConfig: { maxOutputTokens: budget.search },
     },
     searchTimeoutMs
   );
@@ -124,7 +135,14 @@ export async function searchAndGenerateStructuredContent<T>(
     return null;
   }
 
-  return extractStructuredContent<T>(apiKey, model, extractionInstruction, searchText, responseSchema);
+  return extractStructuredContent<T>(
+    apiKey,
+    model,
+    extractionInstruction,
+    searchText,
+    responseSchema,
+    budget.extract
+  );
 }
 
 /**
@@ -142,6 +160,7 @@ export async function searchAndGenerateStructuredContentWithSearchText<T>(
   extractionInstruction: string,
   responseSchema: object,
   model: string,
+  budget: OutputTokenBudget,
   searchTimeoutMs: number = SEARCH_REQUEST_TIMEOUT_MS
 ): Promise<{ data: T; searchText: string } | null> {
   const searchCandidate = await callGemini(
@@ -150,6 +169,7 @@ export async function searchAndGenerateStructuredContentWithSearchText<T>(
     {
       contents: [{ parts: [{ text: searchPrompt }] }],
       tools: [{ google_search: {} }],
+      generationConfig: { maxOutputTokens: budget.search },
     },
     searchTimeoutMs
   );
@@ -169,7 +189,8 @@ export async function searchAndGenerateStructuredContentWithSearchText<T>(
     model,
     extractionInstruction,
     searchText,
-    responseSchema
+    responseSchema,
+    budget.extract
   );
   if (data === null) {
     console.info("[gemini]", { event: "gemini_extract_null" });
@@ -201,7 +222,8 @@ export async function searchAndGenerateStructuredContentWithImage<T>(
   extractionInstruction: string,
   responseSchema: object,
   image: InlineImage,
-  model: string
+  model: string,
+  budget: OutputTokenBudget
 ): Promise<T | null> {
   const searchCandidate = await callGemini(
     apiKey,
@@ -216,6 +238,7 @@ export async function searchAndGenerateStructuredContentWithImage<T>(
         },
       ],
       tools: [{ google_search: {} }],
+      generationConfig: { maxOutputTokens: budget.search },
     },
     SEARCH_REQUEST_TIMEOUT_MS
   );
@@ -224,7 +247,14 @@ export async function searchAndGenerateStructuredContentWithImage<T>(
   const searchExecuted = (searchCandidate?.groundingMetadata?.webSearchQueries?.length ?? 0) > 0;
   if (!searchText || !searchExecuted) return null;
 
-  return extractStructuredContent<T>(apiKey, model, extractionInstruction, searchText, responseSchema);
+  return extractStructuredContent<T>(
+    apiKey,
+    model,
+    extractionInstruction,
+    searchText,
+    responseSchema,
+    budget.extract
+  );
 }
 
 /**
@@ -237,13 +267,15 @@ async function extractStructuredContent<T>(
   model: string,
   extractionInstruction: string,
   searchText: string,
-  responseSchema: object
+  responseSchema: object,
+  maxOutputTokens: number
 ): Promise<T | null> {
   const extractionCandidate = await callGemini(apiKey, model, {
     contents: [{ parts: [{ text: `${extractionInstruction}\n\n${searchText}` }] }],
     generationConfig: {
       responseMimeType: "application/json",
       responseSchema,
+      maxOutputTokens,
     },
   });
 

@@ -7,6 +7,7 @@ import {
   isVerbatimInSearchText,
 } from "@/lib/domain/facility-recommendation";
 import { searchAndGenerateStructuredContentWithSearchText } from "@/lib/integrations/ai/GeminiClient";
+import type { OutputTokenBudget } from "@/lib/integrations/ai/output-token-budget";
 import { catalogChosenGateNameFromStation } from "@/lib/services/catalog-facility-resolver";
 import {
   isSameStationRailRoute,
@@ -46,6 +47,9 @@ import {
 // 速度・コストが優位、gate/exit抽出成功率も3.5-flash比で悪化なしを確認した。
 // 2026-09-19、gemini-3.8-flashへバンプ(最新安定版Flash)。
 const MODEL = "gemini-3.8-flash";
+// 検索の回答は経路概要・号車・改札/出口・ファクトチェックの複数節で 2〜4k トークン程度、
+// 抽出は候補3件までの JSON で 1k 未満。どちらも思考の余裕を足した値。
+const OUTPUT_BUDGET: OutputTokenBudget = { search: 16384, extract: 4096 };
 const MAX_LINE_NAME_LENGTH = 100;
 const MAX_TRANSFER_COUNT = 10;
 const MAX_DURATION_MINUTES = 600;
@@ -503,6 +507,7 @@ async function attemptGenerateSingleCallNavigatorGuide(
     EXTRACTION_INSTRUCTION,
     EXTRACTION_SCHEMA,
     MODEL,
+    OUTPUT_BUDGET,
     searchTimeoutMs
   );
 

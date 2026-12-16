@@ -37,6 +37,8 @@ import {
 
 /** 本文取得・LLM抽出に回す採用ソースの上限。コスト・レイテンシ抑制。 */
 const MAX_ADOPTED_SOURCES = 3;
+// 取得本文から改札・出口を数件抜き出す JSON。flash-lite は既定で思考しないが余裕を持たせる。
+const EXTRACTION_MAX_OUTPUT_TOKENS = 4096;
 /** confidence の有効期限(施設情報の陳腐化を考慮した90日)。 */
 const CONFIDENCE_TTL_DAYS = 90;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -182,7 +184,8 @@ export async function searchStationFacilitiesViaPipeline(
     keys.geminiApiKey,
     prompt,
     FACILITIES_SCHEMA,
-    "gemini-3.1-flash-lite"
+    "gemini-3.1-flash-lite",
+    EXTRACTION_MAX_OUTPUT_TOKENS
   );
 
   if (!Array.isArray(extracted?.facilities)) return [];

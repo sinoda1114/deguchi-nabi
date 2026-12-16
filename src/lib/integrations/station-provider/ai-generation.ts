@@ -8,6 +8,7 @@ import type {
 import type { Confidence, ConfidenceLevel } from "@/lib/domain/confidence";
 import { capConfidenceForProvenance } from "@/lib/domain/confidence";
 import { searchAndGenerateStructuredContent } from "@/lib/integrations/ai/GeminiClient";
+import type { OutputTokenBudget } from "@/lib/integrations/ai/output-token-budget";
 import type { FacilityPair, FacilityRecommendation, NamedFacility } from "@/lib/domain/facility-recommendation";
 import type { RawFacilityPair, RawFacilityRecommendation, RawNamedFacility } from "@/lib/integrations/ai/single-call-navigator";
 import { reasonCitesGate } from "@/lib/domain/boarding-gate-agreement";
@@ -132,6 +133,11 @@ export function isValidFacility(f: unknown): f is GeneratedFacility {
   );
 }
 
+// 改札・出口・設備を数件挙げる検索と、その配列の JSON 抽出。思考の余裕を足した値。
+export const FACILITIES_OUTPUT_BUDGET: OutputTokenBudget = { search: 8192, extract: 4096 };
+// 号車1件と150字程度の理由を返す検索と、4項目の JSON 抽出。思考の余裕を足した値。
+const BOARDING_OUTPUT_BUDGET: OutputTokenBudget = { search: 8192, extract: 2048 };
+
 export const FACILITIES_SCHEMA = {
   type: "object",
   properties: {
@@ -241,7 +247,8 @@ export async function generateStationFacilities(
     searchPrompt,
     extractionInstruction,
     FACILITIES_SCHEMA,
-    "gemini-3.8-flash"
+    "gemini-3.8-flash",
+    FACILITIES_OUTPUT_BUDGET
   );
 
   if (!Array.isArray(result?.facilities)) return [];
@@ -332,6 +339,7 @@ async function generateBoardingFromPrompts(
     extractionInstruction,
     BOARDING_SCHEMA,
     "gemini-3.8-flash",
+    BOARDING_OUTPUT_BUDGET,
     searchTimeoutMs
   );
   if (!isValidBoardingPosition(result)) return null;
