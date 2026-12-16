@@ -17,4 +17,4 @@ npm install
 npm run dev
 ```
 
-運用ルール（worktree / 2段ゲート / デプロイ規律 / GitHub正本 / Issue管理）は [`AGENTS.md`](./AGENTS.md) を参照。
+運用ルール（worktree / デプロイ規律 / GitHub正本 / Issue管理 / 開発の進め方は pstack）は [`AGENTS.md`](./AGENTS.md) を参照。

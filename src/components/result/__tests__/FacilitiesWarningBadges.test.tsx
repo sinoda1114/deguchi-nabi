@@ -51,6 +51,8 @@ function buildResult(hasApproximateGuidance: boolean): FacilitiesSearchResult {
       hasAlternativesGuidance: false,
       approximateDirectionLabel: hasApproximateGuidance ? "西" : null,
       unifiedBoardingPosition: null,
+      omitIndependentBoarding: false,
+      gateExitRelation: { kind: "separate_exit", reason: "test" },
       arrivalGuide: {
         steps: [],
         destinationDirection: hasApproximateGuidance ? "西" : null,

@@ -66,6 +66,8 @@ const OK_RESULT: FacilitiesSearchResult = {
     hasAlternativesGuidance: false,
     approximateDirectionLabel: null,
     unifiedBoardingPosition: null,
+    omitIndependentBoarding: false,
+    gateExitRelation: { kind: "separate_exit", reason: "test" },
     arrivalGuide: {
       steps: [
         {

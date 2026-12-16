@@ -3,9 +3,10 @@ import type { Coordinates } from "@/lib/domain/station";
 import type { StationProviderPort } from "@/lib/integrations/station-provider/StationProviderPort";
 import {
   buildSharedGuideCacheKey,
-  generateSingleCallNavigatorGuide,
-  getSharedSingleCallNavigatorGuide,
+  generateSingleCallNavigatorRun,
+  getSharedSingleCallNavigatorRun,
 } from "@/lib/integrations/ai/single-call-navigator";
+import { isSameStationRailRoute } from "./same-station-route";
 
 /**
  * 全駅間の経路をGeminiのGoogle Search Groundingで検索の裏付けを取って生成する
@@ -48,34 +49,46 @@ export class AiRouteAdapter implements RouteProviderPort {
       destinationHint,
       destinationPlaceCoordinates
     );
-    const guide = await getSharedSingleCallNavigatorGuide(cacheKey, () =>
-      generateSingleCallNavigatorGuide(
+    // 二段階生成: first（最初の非null結果）を使用してヘッダ表示を高速化（体感≈56秒）
+    // 収録 BothHit では generateSingleCallNavigatorRun が施設再試行を省略し、
+    // AiStationAdapter は .final を待たず .first 号車を peek する。
+    const guide = await getSharedSingleCallNavigatorRun(cacheKey, () =>
+      generateSingleCallNavigatorRun(
         this.geminiApiKey,
         originStation,
         destinationStation,
         destinationHint,
         destinationPlaceCoordinates
       )
-    );
+    ).first;
     if (!guide) return [];
+
+    const onStation = isSameStationRailRoute(
+      originStation.stationId,
+      destinationStation.stationId,
+      originStation,
+      destinationStation
+    );
 
     return [
       {
         originStationId: originStation.stationId,
         arrivalStationId: destinationStation.stationId,
-        transferCount: guide.transferCount,
+        transferCount: onStation ? 0 : guide.transferCount,
         estimatedDurationMinutes: guide.estimatedMinutes,
         isAiGenerated: true,
-        segments: [
-          {
-            fromStationId: originStation.stationId,
-            toStationId: destinationStation.stationId,
-            line: guide.lines.join("・"),
-            direction: destinationStation.stationName,
-            platformId: guide.arrivalPlatformNumber ?? "",
-            estimatedMinutes: guide.estimatedMinutes,
-          },
-        ],
+        segments: onStation
+          ? []
+          : [
+              {
+                fromStationId: originStation.stationId,
+                toStationId: destinationStation.stationId,
+                line: guide.lines.join("・"),
+                direction: destinationStation.stationName,
+                platformId: guide.arrivalPlatformNumber ?? "",
+                estimatedMinutes: guide.estimatedMinutes,
+              },
+            ],
       },
     ];
   }
