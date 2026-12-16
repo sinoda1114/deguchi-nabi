@@ -40,7 +40,7 @@ describe("RouteResultPage", () => {
     getSessionUserMock.mockReset();
     getSessionUserMock.mockResolvedValue(null);
     checkRoutesSearchRateLimitMock.mockReset();
-    checkRoutesSearchRateLimitMock.mockResolvedValue({ allowed: true });
+    checkRoutesSearchRateLimitMock.mockResolvedValue({ kind: "allowed" });
   });
 
   test("再試行不可能なエラー(検索条件不足)では「もう一度検索」ボタンを表示しない", async () => {
@@ -74,7 +74,7 @@ describe("RouteResultPage", () => {
   });
 
   test("レートリミット超過時はAI呼び出しへ進まずエラー画面を表示する", async () => {
-    checkRoutesSearchRateLimitMock.mockResolvedValue({ allowed: false, retryAfterSeconds: 42 });
+    checkRoutesSearchRateLimitMock.mockResolvedValue({ kind: "limited", retryAfterSeconds: 42 });
     const { default: RouteResultPage } = await import("@/app/routes/result/page");
 
     const element = await RouteResultPage({
@@ -89,5 +89,22 @@ describe("RouteResultPage", () => {
 
     expect(html).toContain("アクセスが集中しています");
     expect(checkRoutesSearchRateLimitMock).toHaveBeenCalledWith("203.0.113.1");
+  });
+
+  test("レートリミットのストアが使えないときは停止中の案内を出す", async () => {
+    checkRoutesSearchRateLimitMock.mockResolvedValue({ kind: "unavailable" });
+    const { default: RouteResultPage } = await import("@/app/routes/result/page");
+
+    const element = await RouteResultPage({
+      searchParams: Promise.resolve({
+        originType: "home_station",
+        destinationType: "station",
+        destinationId: YOKOHAMA,
+        mode: "easy",
+      }),
+    });
+    const html = renderToStaticMarkup(element);
+
+    expect(html).toContain("経路検索を一時的に停止しています");
   });
 });

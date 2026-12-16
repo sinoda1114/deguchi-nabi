@@ -1,34 +1,38 @@
 import { getTursoClient } from "@/lib/store/turso-client";
+import { isDeployedOnVercel } from "@/lib/runtime/deployment";
 
 /**
- * IPベースのレートリミット(fixed-window方式)。
+ * Turso に置いた fixed-window カウンタによるレートリミット。
  *
- * 未認証かつAI課金が発生するエンドポイント(/api/routes/search、経路結果RSC)を
- * Serperクレジット枯渇等の濫用/DoSから守るための防壁(PR4)。
- *
- * 可用性優先の方針: Turso未設定または実行時エラーの場合は fail-open
- * (allowed: true)とする。既存のキャッシュ層(turso-kv-store.ts)と同じ
- * 「障害時にサービスを落とさない」方針に揃える。レートリミットが機能しない
- * ことよりも、レートリミットの一時障害でアプリ全体が止まることの方が悪い。
+ * 未認証かつ Gemini 課金が発生する経路検索(/api/routes/search、経路結果RSC)を
+ * 濫用から守る。Vercel 上では Turso 未設定・実行時エラーのとき拒否する(fail-closed)。
+ * 公開の Gemini 中継が1か月濫用された事故(2026-12)を受け、可用性より課金の上限を
+ * 優先する。ローカル開発(VERCEL_ENV 未設定)では従来どおり通す。
  */
 
-export interface RateLimitResult {
-  allowed: boolean;
-  retryAfterSeconds?: number;
-}
+export type RateLimitResult =
+  | { kind: "allowed" }
+  | { kind: "limited"; retryAfterSeconds: number }
+  | { kind: "unavailable" };
 
-const DEFAULT_LIMIT = 10;
-const DEFAULT_WINDOW_SECONDS = 60;
+export const RATE_LIMITED_MESSAGE =
+  "アクセスが集中しています。しばらく待ってから再度お試しください。";
+export const SEARCH_UNAVAILABLE_MESSAGE =
+  "現在、経路検索を一時的に停止しています。しばらく待ってから再度お試しください。";
 
 // 掃除(古いwindowの行削除)の発火確率。毎回律儀に掃除するとレスポンスの
 // クリティカルパスに余計なDB往復が増えるため、確率的に間引く。
 const CLEANUP_PROBABILITY = 0.01;
-// 掃除で削除する行の閾値。このPRで使う最長のウィンドウ(日次60req/86400秒)より
+// 掃除で削除する行の閾値。使う最長のウィンドウ(日次/86400秒)より
 // 十分長く保持し、集計中の行を誤って消さないようにする。
 const CLEANUP_RETENTION_SECONDS = 2 * 24 * 60 * 60; // 2日
 
 function hasTursoEnv(): boolean {
   return Boolean(process.env.TURSO_DATABASE_URL) && Boolean(process.env.TURSO_AUTH_TOKEN);
+}
+
+function storeUnusable(): RateLimitResult {
+  return isDeployedOnVercel() ? { kind: "unavailable" } : { kind: "allowed" };
 }
 
 /**
@@ -51,21 +55,20 @@ function maybeCleanup(nowSeconds: number): void {
 }
 
 /**
- * IP単位のfixed-windowレートリミットを判定する。
- * bucket = `${scope}:${ip}` 単位、windowSeconds ごとの固定ウィンドウでカウントする。
+ * bucket 単位・windowSeconds ごとの固定ウィンドウで1回分を数え、上限を超えたかを返す。
  */
-export async function checkIpRateLimit(
-  ip: string,
-  scope: string,
-  opts?: { limit?: number; windowSeconds?: number }
+export async function checkFixedWindowLimit(
+  bucket: string,
+  limit: number,
+  windowSeconds: number
 ): Promise<RateLimitResult> {
   if (!hasTursoEnv()) {
-    return { allowed: true };
+    if (isDeployedOnVercel()) {
+      console.error(`[ip-rate-limit] Turso未設定のため拒否(fail-closed): ${bucket}`);
+    }
+    return storeUnusable();
   }
 
-  const limit = opts?.limit ?? DEFAULT_LIMIT;
-  const windowSeconds = opts?.windowSeconds ?? DEFAULT_WINDOW_SECONDS;
-  const bucket = `${scope}:${ip}`;
   const nowSeconds = Math.floor(Date.now() / 1000);
   const windowStart = Math.floor(nowSeconds / windowSeconds) * windowSeconds;
 
@@ -85,36 +88,40 @@ export async function checkIpRateLimit(
 
     if (count > limit) {
       const windowEndSeconds = windowStart + windowSeconds;
-      const retryAfterSeconds = Math.max(1, windowEndSeconds - nowSeconds);
-      return { allowed: false, retryAfterSeconds };
+      return { kind: "limited", retryAfterSeconds: Math.max(1, windowEndSeconds - nowSeconds) };
     }
 
-    return { allowed: true };
+    return { kind: "allowed" };
   } catch (error) {
-    console.error(`[ip-rate-limit] checkIpRateLimit 失敗(fail-open): ${bucket}`, error);
-    return { allowed: true };
+    console.error(`[ip-rate-limit] checkFixedWindowLimit 失敗: ${bucket}`, error);
+    return storeUnusable();
   }
 }
 
+const ROUTES_SEARCH_LIMITS = [
+  { scope: "routes-search", limit: 10, windowSeconds: 60, perIp: true },
+  { scope: "routes-search-daily", limit: 60, windowSeconds: 86400, perIp: true },
+  // アプリ全体の日次上限。IP を変えながらの濫用でも Gemini 課金がこの回数で止まる。
+  { scope: "routes-search-global-daily", limit: 200, windowSeconds: 86400, perIp: false },
+] as const;
+
 /**
- * /api/routes/search と経路結果RSC(routes/result/page.tsx)で共有する
- * レートリミットポリシー: 分間上限(バースト対策)と日次上限(累積対策)の
- * 両方をチェックする。分間チェックで既に制限超過なら日次チェックの
- * Turso呼び出しは省略する(早期return)。
+ * /api/routes/search と経路結果RSC(routes/result/page.tsx)で共有するポリシー:
+ * IP ごとの分間上限(バースト対策)・日次上限(累積対策)と、アプリ全体の日次上限を
+ * 順に数え、最初に引っかかった結果を返す(以降のカウンタは増やさない)。
  *
  * 正直な限界: fixed-window方式のため、日次ウィンドウの境界(UTC日付変更)
- * 直前に60回・直後に60回実行すると短時間で最大120回まで通りうる
- * (/ai-review指摘、Medium)。「暦日ごとに60回まで」という素朴な運用は
- * 保証されるが、「任意の24時間で60回まで」という厳密な保証ではない。
- * Serperクレジット枯渇の防壁という目的に対しては許容範囲(2倍程度の
- * バーストで即座に予算が尽きるわけではない)と判断し、sliding window等の
- * 複雑な実装は見送る。
+ * 直前と直後で上限の2倍まで通りうる。「暦日ごとに N 回まで」は保証されるが、
+ * 「任意の24時間で N 回まで」ではない。課金の上限という目的には許容範囲と判断し、
+ * sliding window 等の複雑な実装は見送る。
  */
 export async function checkRoutesSearchRateLimit(ip: string): Promise<RateLimitResult> {
-  const perMinute = await checkIpRateLimit(ip, "routes-search", { limit: 10, windowSeconds: 60 });
-  if (!perMinute.allowed) return perMinute;
-
-  return checkIpRateLimit(ip, "routes-search-daily", { limit: 60, windowSeconds: 86400 });
+  for (const { scope, limit, windowSeconds, perIp } of ROUTES_SEARCH_LIMITS) {
+    const bucket = perIp ? `${scope}:${ip}` : `${scope}:all`;
+    const result = await checkFixedWindowLimit(bucket, limit, windowSeconds);
+    if (result.kind !== "allowed") return result;
+  }
+  return { kind: "allowed" };
 }
 
 // IPv6の最長表記(45文字程度)に十分な余裕を持たせた上限。ヘッダは外部から

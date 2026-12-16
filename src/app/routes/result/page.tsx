@@ -6,7 +6,12 @@ import { AppHeader } from "@/components/layout/AppHeader";
 import { ResultErrorMessage } from "@/components/result/ResultErrorMessage";
 import { RouteResultBody } from "@/components/result/RouteResultBody";
 import { RouteResultBodySkeleton } from "@/components/result/RouteResultBodySkeleton";
-import { checkRoutesSearchRateLimit, extractClientIp } from "@/lib/rate-limit/ip-rate-limit";
+import {
+  checkRoutesSearchRateLimit,
+  extractClientIp,
+  RATE_LIMITED_MESSAGE,
+  SEARCH_UNAVAILABLE_MESSAGE,
+} from "@/lib/rate-limit/ip-rate-limit";
 
 // buildTrainSegments/buildTransferAndExitSegments(RouteResultBody内)は
 // /api/routes/search と同じGemini Search Groundingパターンを使いうる。
@@ -62,11 +67,13 @@ export default async function RouteResultPage({ searchParams }: ResultPageProps)
   // 制限超過時はAI呼び出しへ進まずページ全体のエラー画面を返せる。
   const ip = extractClientIp(await headers());
   const rateLimitResult = await checkRoutesSearchRateLimit(ip);
-  if (!rateLimitResult.allowed) {
+  if (rateLimitResult.kind !== "allowed") {
     return (
       <ErrorScreen
         user={user}
-        message="アクセスが集中しています。しばらく待ってから再度お試しください。"
+        message={
+          rateLimitResult.kind === "limited" ? RATE_LIMITED_MESSAGE : SEARCH_UNAVAILABLE_MESSAGE
+        }
       />
     );
   }

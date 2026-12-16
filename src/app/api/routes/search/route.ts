@@ -6,7 +6,12 @@ import {
   parseRouteSearchQuery,
   type RawRouteSearchParams,
 } from "@/lib/services/route-search-query";
-import { checkRoutesSearchRateLimit, extractClientIp } from "@/lib/rate-limit/ip-rate-limit";
+import {
+  checkRoutesSearchRateLimit,
+  extractClientIp,
+  RATE_LIMITED_MESSAGE,
+  SEARCH_UNAVAILABLE_MESSAGE,
+} from "@/lib/rate-limit/ip-rate-limit";
 
 // 全駅間の経路・乗車位置・改札・出口・徒歩ルートをGemini Search Groundingで
 // 検索するため、プラットフォームのデフォルト実行時間上限より長くかかりうる。
@@ -58,14 +63,14 @@ export async function POST(req: NextRequest) {
   // という懸念に対する防壁。PR4)。
   const ip = extractClientIp(req.headers);
   const rateLimitResult = await checkRoutesSearchRateLimit(ip);
-  if (!rateLimitResult.allowed) {
+  if (rateLimitResult.kind === "limited") {
     return NextResponse.json(
-      { error: "アクセスが集中しています。しばらく待ってから再度お試しください。" },
-      {
-        status: 429,
-        headers: { "Retry-After": String(rateLimitResult.retryAfterSeconds ?? 60) },
-      }
+      { error: RATE_LIMITED_MESSAGE },
+      { status: 429, headers: { "Retry-After": String(rateLimitResult.retryAfterSeconds) } }
     );
+  }
+  if (rateLimitResult.kind === "unavailable") {
+    return NextResponse.json({ error: SEARCH_UNAVAILABLE_MESSAGE }, { status: 503 });
   }
 
   const body = await req.json().catch(() => null);
