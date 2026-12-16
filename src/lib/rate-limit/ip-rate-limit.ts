@@ -141,12 +141,39 @@ const ROUTES_SEARCH_LIMITS = [
  * sliding window 等の複雑な実装は見送る。
  */
 export async function checkRoutesSearchRateLimit(ip: string): Promise<RateLimitResult> {
+  const ipKey = rateLimitKeyForIp(ip);
   for (const { scope, limit, windowSeconds, perIp } of ROUTES_SEARCH_LIMITS) {
-    const bucket = perIp ? `${scope}:${ip}` : `${scope}:all`;
+    const bucket = perIp ? `${scope}:${ipKey}` : `${scope}:all`;
     const result = await checkFixedWindowLimit(bucket, limit, windowSeconds);
     if (result.kind !== "allowed") return result;
   }
   return { kind: "allowed" };
+}
+
+/**
+ * レートリミットのキーにする IP。IPv6 は利用者1人が /64 をまるごと持つことが多く、
+ * アドレスを変えながら上限を回避できるため /64 プレフィックスにまとめる。
+ * IPv4 射影アドレス(::ffff:a.b.c.d)は IPv4 として扱う。解釈できない値はそのまま使う。
+ */
+export function rateLimitKeyForIp(ip: string): string {
+  if (!ip.includes(":")) return ip;
+  const address = ip.split("%")[0].toLowerCase();
+  const mapped = address.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/);
+  if (mapped) return mapped[1];
+
+  const halves = address.split("::");
+  if (halves.length > 2) return ip;
+  const head = halves[0] ? halves[0].split(":") : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const missing = 8 - head.length - tail.length;
+  if (halves.length === 1 ? missing !== 0 : missing < 1) return ip;
+  const hextets = [...head, ...Array<string>(missing).fill("0"), ...tail];
+  if (!hextets.every((h) => /^[0-9a-f]{1,4}$/.test(h))) return ip;
+
+  return `${hextets
+    .slice(0, 4)
+    .map((h) => parseInt(h, 16).toString(16))
+    .join(":")}::/64`;
 }
 
 // IPv6の最長表記(45文字程度)に十分な余裕を持たせた上限。ヘッダは外部から

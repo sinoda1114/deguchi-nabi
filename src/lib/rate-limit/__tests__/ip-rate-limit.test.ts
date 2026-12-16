@@ -10,6 +10,7 @@ import {
   checkFixedWindowLimit,
   checkRoutesSearchRateLimit,
   extractClientIp,
+  rateLimitKeyForIp,
 } from "../ip-rate-limit";
 
 const ORIGINAL_ENV = { ...process.env };
@@ -156,11 +157,48 @@ describe("checkRoutesSearchRateLimit", () => {
     expect((await checkRoutesSearchRateLimit("5.6.7.8")).kind).toBe("limited");
   });
 
+  test("IPv6 は /64 単位で数える", async () => {
+    countsByBucket({});
+
+    await checkRoutesSearchRateLimit("2001:db8:abcd:12:1111:2222:3333:4444");
+
+    expect(executeMock.mock.calls[0][1][0]).toBe("routes-search:2001:db8:abcd:12::/64");
+  });
+
   test("Vercel上でTursoが落ちていれば拒否する", async () => {
     process.env.VERCEL_ENV = "production";
     executeMock.mockRejectedValue(new Error("network error"));
 
     expect(await checkRoutesSearchRateLimit("1.2.3.4")).toEqual({ kind: "unavailable" });
+  });
+});
+
+describe("rateLimitKeyForIp", () => {
+  test("IPv4 はそのまま", () => {
+    expect(rateLimitKeyForIp("203.0.113.1")).toBe("203.0.113.1");
+  });
+
+  test("同じ /64 の IPv6 は表記が違っても同じキーになる", () => {
+    const key = rateLimitKeyForIp("2001:db8:abcd:12:1111:2222:3333:4444");
+    expect(key).toBe("2001:db8:abcd:12::/64");
+    expect(rateLimitKeyForIp("2001:0DB8:abcd:0012::1")).toBe(key);
+    expect(rateLimitKeyForIp("2001:db8:abcd:12::ffff%eth0")).toBe(key);
+  });
+
+  test("別の /64 は別のキー", () => {
+    expect(rateLimitKeyForIp("2001:db8:abcd:13::1")).not.toBe(
+      rateLimitKeyForIp("2001:db8:abcd:12::1")
+    );
+  });
+
+  test("先頭が省略された IPv6 と IPv4 射影アドレス", () => {
+    expect(rateLimitKeyForIp("::1")).toBe("0:0:0:0::/64");
+    expect(rateLimitKeyForIp("::ffff:203.0.113.1")).toBe("203.0.113.1");
+  });
+
+  test("解釈できない値はそのまま", () => {
+    expect(rateLimitKeyForIp("unknown")).toBe("unknown");
+    expect(rateLimitKeyForIp("1:2:3:4:5:6:7:8:9")).toBe("1:2:3:4:5:6:7:8:9");
   });
 });
 
