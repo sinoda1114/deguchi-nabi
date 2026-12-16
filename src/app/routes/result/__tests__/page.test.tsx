@@ -27,6 +27,8 @@ vi.mock("@/lib/rate-limit/ip-rate-limit", async () => {
   };
 });
 
+const YOKOHAMA = `hr_${encodeURIComponent("横浜")}_139.6199_35.4658`;
+
 /**
  * page.tsx自体の責務(URLパラメータの必須チェック・レートリミット判定)のみを
  * 検証する。origin/destinationの解決・経路候補の解決・履歴保存等はSuspense配下の
@@ -49,9 +51,26 @@ describe("RouteResultPage", () => {
     });
     const html = renderToStaticMarkup(element);
 
-    expect(html).toContain("検索条件が不足しています");
+    expect(html).toContain("出発地を特定できません");
     expect(html).toContain("検索へ戻る");
     expect(html).not.toContain("もう一度検索");
+  });
+
+  test("駅名が上限を超える駅IDはレートリミット判定にもAI呼び出しにも進まない", async () => {
+    const { default: RouteResultPage } = await import("@/app/routes/result/page");
+
+    const element = await RouteResultPage({
+      searchParams: Promise.resolve({
+        originType: "home_station",
+        destinationType: "station",
+        destinationId: `hr_${encodeURIComponent("駅".repeat(200))}_139.6199_35.4658`,
+        mode: "easy",
+      }),
+    });
+    const html = renderToStaticMarkup(element);
+
+    expect(html).toContain("目的地を特定できません");
+    expect(checkRoutesSearchRateLimitMock).not.toHaveBeenCalled();
   });
 
   test("レートリミット超過時はAI呼び出しへ進まずエラー画面を表示する", async () => {
@@ -62,7 +81,7 @@ describe("RouteResultPage", () => {
       searchParams: Promise.resolve({
         originType: "home_station",
         destinationType: "station",
-        destinationId: "st_1",
+        destinationId: YOKOHAMA,
         mode: "easy",
       }),
     });

@@ -2,7 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth/session";
 import { addHistoryEntry } from "@/lib/store/history-repository";
 import { resolveAndSearchRoute } from "@/lib/services/route-search-orchestrator";
-import type { RouteMode } from "@/lib/domain/route";
+import {
+  parseRouteSearchQuery,
+  type RawRouteSearchParams,
+} from "@/lib/services/route-search-query";
 import { checkRoutesSearchRateLimit, extractClientIp } from "@/lib/rate-limit/ip-rate-limit";
 
 // 全駅間の経路・乗車位置・改札・出口・徒歩ルートをGemini Search Groundingで
@@ -33,7 +36,21 @@ import { checkRoutesSearchRateLimit, extractClientIp } from "@/lib/rate-limit/ip
 // 安全マージンを見て290秒に引き上げる。
 export const maxDuration = 290;
 
-const VALID_MODES: RouteMode[] = ["fastest", "easy", "accessible"];
+// current_location は位置情報から選んだ駅で、サーバー側では駅指定と同じに扱う。
+function toRawParams(body: unknown): RawRouteSearchParams {
+  const b = (body ?? {}) as {
+    origin?: { type?: unknown; stationId?: unknown };
+    destination?: { type?: unknown; stationId?: unknown; placeId?: unknown };
+    mode?: unknown;
+  };
+  return {
+    originType: b.origin?.type === "current_location" ? "station" : b.origin?.type,
+    originStationId: b.origin?.stationId,
+    destinationType: b.destination?.type,
+    destinationId: b.destination?.type === "place" ? b.destination.placeId : b.destination?.stationId,
+    mode: b.mode,
+  };
+}
 
 export async function POST(req: NextRequest) {
   // 未認証かつAI課金が発生するエンドポイントのため、bodyパースの前に
@@ -52,41 +69,16 @@ export async function POST(req: NextRequest) {
   }
 
   const body = await req.json().catch(() => null);
-
-  const mode: RouteMode = VALID_MODES.includes(body?.mode) ? body.mode : "easy";
-
-  const origin = body?.origin;
-  const destination = body?.destination;
-
-  if (
-    origin?.type !== "home_station" &&
-    !(origin?.type === "station" && typeof origin.stationId === "string") &&
-    !(origin?.type === "current_location" && typeof origin.stationId === "string")
-  ) {
-    return NextResponse.json({ error: "出発地を特定できません" }, { status: 400 });
+  const parsed = parseRouteSearchQuery(toRawParams(body));
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: 400 });
   }
-  if (
-    !(destination?.type === "station" && typeof destination.stationId === "string") &&
-    !(destination?.type === "place" && typeof destination.placeId === "string")
-  ) {
-    return NextResponse.json({ error: "目的地を特定できません" }, { status: 400 });
-  }
+  const { origin, destination, mode } = parsed.query;
 
   const sessionUser = await getSessionUser();
 
   const result = await resolveAndSearchRoute(
-    {
-      origin:
-        origin.type === "home_station"
-          ? { type: "home_station" }
-          : { type: "station", stationId: origin.stationId },
-      destination:
-        destination.type === "station"
-          ? { type: "station", stationId: destination.stationId }
-          : { type: "place", placeId: destination.placeId },
-      mode,
-      accessibility: body?.accessibility,
-    },
+    { origin, destination, mode, accessibility: body?.accessibility },
     sessionUser
   );
 

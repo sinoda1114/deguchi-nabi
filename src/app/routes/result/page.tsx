@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { headers } from "next/headers";
 import { getSessionUser } from "@/lib/auth/session";
-import type { RouteMode } from "@/lib/domain/route";
+import { parseRouteSearchQuery } from "@/lib/services/route-search-query";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { ResultErrorMessage } from "@/components/result/ResultErrorMessage";
 import { RouteResultBody } from "@/components/result/RouteResultBody";
@@ -23,8 +23,6 @@ import { checkRoutesSearchRateLimit, extractClientIp } from "@/lib/rate-limit/ip
 // 追加で直列に走り最大245秒かかりうる。/api/routes/search/route.ts と
 // 同じ理由・同じ上限に揃える(Issue #68)。
 export const maxDuration = 290;
-
-const VALID_MODES: RouteMode[] = ["fastest", "easy", "accessible"];
 
 interface ResultPageProps {
   searchParams: Promise<{
@@ -49,20 +47,14 @@ export default async function RouteResultPage({ searchParams }: ResultPageProps)
   const params = await searchParams;
   const user = await getSessionUser();
 
-  const mode: RouteMode = VALID_MODES.includes(params.mode as RouteMode)
-    ? (params.mode as RouteMode)
-    : "easy";
-
-  if (
-    (params.originType !== "home_station" && !params.originStationId) ||
-    !params.destinationType ||
-    !params.destinationId
-  ) {
+  const parsed = parseRouteSearchQuery(params);
+  if (!parsed.ok) {
     // URL自体が不正なため、同じURLに再アクセスしても結果は変わらない(再試行不可能)。
-    // このチェックはstationProvider等への問い合わせを伴わず同期的に完結するため、
-    // Suspense化せずページ全体のエラー画面をそのまま返してよい。
-    return <ErrorScreen user={user} message="検索条件が不足しています。" />;
+    // 外部への問い合わせを伴わず同期的に完結するため、Suspense化せずページ全体の
+    // エラー画面をそのまま返してよい。
+    return <ErrorScreen user={user} message={parsed.error} />;
   }
+  const { origin, destination, mode } = parsed.query;
 
   // 未認証かつAI課金が発生しうるRSC(RouteResultBody内のAI補完)へ進む前に、
   // IPベースのレートリミットを判定する(/api/routes/search と同じ防壁。PR4)。
@@ -78,15 +70,6 @@ export default async function RouteResultPage({ searchParams }: ResultPageProps)
       />
     );
   }
-
-  const origin =
-    params.originType === "home_station"
-      ? ({ type: "home_station" } as const)
-      : ({ type: "station", stationId: params.originStationId! } as const);
-  const destination =
-    params.destinationType === "place"
-      ? ({ type: "place", placeId: params.destinationId! } as const)
-      : ({ type: "station", stationId: params.destinationId! } as const);
 
   return (
     <div className="flex flex-1 flex-col">
