@@ -6,6 +6,7 @@ import {
   parseRouteSearchQuery,
   type RawRouteSearchParams,
 } from "@/lib/services/route-search-query";
+import { TURNSTILE_REJECTED_MESSAGE, verifyTurnstileToken } from "@/lib/turnstile/verify-turnstile";
 import {
   checkRoutesSearchRateLimit,
   extractClientIp,
@@ -58,10 +59,24 @@ function toRawParams(body: unknown): RawRouteSearchParams {
 }
 
 export async function POST(req: NextRequest) {
-  // 未認証かつAI課金が発生するエンドポイントのため、bodyパースの前に
-  // IPベースのレートリミットを判定する(Serperクレジット枯渇=アプリ全体停止
-  // という懸念に対する防壁。PR4)。
+  // 未認証かつGemini課金が発生するエンドポイントのため、入力の解釈→Turnstile→
+  // IPベースのレートリミットの順に通ったものだけを検索へ進める。
+  const body = await req.json().catch(() => null);
+  const parsed = parseRouteSearchQuery(toRawParams(body));
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: 400 });
+  }
+  const { origin, destination, mode } = parsed.query;
+
   const ip = extractClientIp(req.headers);
+  const verdict = await verifyTurnstileToken(body?.turnstileToken, ip);
+  if (verdict === "rejected") {
+    return NextResponse.json({ error: TURNSTILE_REJECTED_MESSAGE }, { status: 403 });
+  }
+  if (verdict === "unavailable") {
+    return NextResponse.json({ error: SEARCH_UNAVAILABLE_MESSAGE }, { status: 503 });
+  }
+
   const rateLimitResult = await checkRoutesSearchRateLimit(ip);
   if (rateLimitResult.kind === "limited") {
     return NextResponse.json(
@@ -72,13 +87,6 @@ export async function POST(req: NextRequest) {
   if (rateLimitResult.kind === "unavailable") {
     return NextResponse.json({ error: SEARCH_UNAVAILABLE_MESSAGE }, { status: 503 });
   }
-
-  const body = await req.json().catch(() => null);
-  const parsed = parseRouteSearchQuery(toRawParams(body));
-  if (!parsed.ok) {
-    return NextResponse.json({ error: parsed.error }, { status: 400 });
-  }
-  const { origin, destination, mode } = parsed.query;
 
   const sessionUser = await getSessionUser();
 

@@ -73,17 +73,7 @@ export async function checkFixedWindowLimit(
   const windowStart = Math.floor(nowSeconds / windowSeconds) * windowSeconds;
 
   try {
-    const rs = await getTursoClient().execute(
-      `INSERT INTO rate_limit (bucket, window_start, count)
-       VALUES (?, ?, 1)
-       ON CONFLICT(bucket, window_start) DO UPDATE SET count = count + 1
-       RETURNING count`,
-      [bucket, windowStart]
-    );
-
-    const row = rs.rows[0];
-    const count = row ? Number(row.count) : 1;
-
+    const count = await incrementCounter(bucket, windowStart);
     maybeCleanup(nowSeconds);
 
     if (count > limit) {
@@ -98,6 +88,38 @@ export async function checkFixedWindowLimit(
   }
 }
 
+export type ClaimResult = "claimed" | "reused" | "unavailable";
+
+/**
+ * bucket を1回だけ使える印として記録する(使い捨てトークンの再利用防止)。
+ * expiresAtSeconds を window_start に入れるので、固定ウィンドウの境界をまたいで
+ * 数え直されることがなく、掃除(cleanup)が消すのは期限から2日以上過ぎた行だけになる。
+ */
+export async function claimOnce(bucket: string, expiresAtSeconds: number): Promise<ClaimResult> {
+  if (!hasTursoEnv()) {
+    return storeUnusable().kind === "allowed" ? "claimed" : "unavailable";
+  }
+  try {
+    const count = await incrementCounter(bucket, expiresAtSeconds);
+    return count === 1 ? "claimed" : "reused";
+  } catch (error) {
+    console.error(`[ip-rate-limit] claimOnce 失敗: ${bucket}`, error);
+    return storeUnusable().kind === "allowed" ? "claimed" : "unavailable";
+  }
+}
+
+async function incrementCounter(bucket: string, windowStart: number): Promise<number> {
+  const rs = await getTursoClient().execute(
+    `INSERT INTO rate_limit (bucket, window_start, count)
+     VALUES (?, ?, 1)
+     ON CONFLICT(bucket, window_start) DO UPDATE SET count = count + 1
+     RETURNING count`,
+    [bucket, windowStart]
+  );
+  const row = rs.rows[0];
+  return row ? Number(row.count) : 1;
+}
+
 const ROUTES_SEARCH_LIMITS = [
   { scope: "routes-search", limit: 10, windowSeconds: 60, perIp: true },
   { scope: "routes-search-daily", limit: 60, windowSeconds: 86400, perIp: true },
@@ -109,6 +131,9 @@ const ROUTES_SEARCH_LIMITS = [
  * /api/routes/search と経路結果RSC(routes/result/page.tsx)で共有するポリシー:
  * IP ごとの分間上限(バースト対策)・日次上限(累積対策)と、アプリ全体の日次上限を
  * 順に数え、最初に引っかかった結果を返す(以降のカウンタは増やさない)。
+ *
+ * 呼び出し側は入力の解釈と Turnstile(結果ページでは結果パス)を通った後にだけ呼ぶこと。
+ * 不正な入力や未確認のリクエストでアプリ全体の上限を使い切られないようにするため。
  *
  * 正直な限界: fixed-window方式のため、日次ウィンドウの境界(UTC日付変更)
  * 直前と直後で上限の2倍まで通りうる。「暦日ごとに N 回まで」は保証されるが、

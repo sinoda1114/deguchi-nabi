@@ -1,7 +1,9 @@
 import { Suspense } from "react";
 import { headers } from "next/headers";
 import { getSessionUser } from "@/lib/auth/session";
-import { parseRouteSearchQuery } from "@/lib/services/route-search-query";
+import { parseRouteSearchQuery, routeSearchQueryToParams } from "@/lib/services/route-search-query";
+import { checkResultAccess } from "@/lib/turnstile/result-pass";
+import { TurnstileGate } from "@/components/result/TurnstileGate";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { ResultErrorMessage } from "@/components/result/ResultErrorMessage";
 import { RouteResultBody } from "@/components/result/RouteResultBody";
@@ -36,6 +38,7 @@ interface ResultPageProps {
     destinationType?: string;
     destinationId?: string;
     mode?: string;
+    pass?: string;
   }>;
 }
 
@@ -61,10 +64,30 @@ export default async function RouteResultPage({ searchParams }: ResultPageProps)
   }
   const { origin, destination, mode } = parsed.query;
 
-  // 未認証かつAI課金が発生しうるRSC(RouteResultBody内のAI補完)へ進む前に、
-  // IPベースのレートリミットを判定する(/api/routes/search と同じ防壁。PR4)。
-  // Suspense配下(RouteResultBody)ではなくここでチェックすることで、
-  // 制限超過時はAI呼び出しへ進まずページ全体のエラー画面を返せる。
+  // 未認証かつGemini課金が発生しうるRSC(RouteResultBody)へ進む前に、
+  // Turnstile を通った証拠(結果パス)→ IPベースのレートリミットの順で判定する。
+  // Suspense配下ではなくここで判定することで、拒否時はAI呼び出しへ進まない。
+  const access = await checkResultAccess(params.pass, parsed.query);
+  if (access === "unavailable") {
+    return <ErrorScreen user={user} message={SEARCH_UNAVAILABLE_MESSAGE} />;
+  }
+  if (access === "challenge") {
+    const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+    if (!siteKey) {
+      console.error("[result-page] NEXT_PUBLIC_TURNSTILE_SITE_KEY 未設定のため拒否(fail-closed)");
+      return <ErrorScreen user={user} message={SEARCH_UNAVAILABLE_MESSAGE} />;
+    }
+    return (
+      <div className="flex flex-1 flex-col">
+        <AppHeader user={user} />
+        <TurnstileGate
+          siteKey={siteKey}
+          searchQuery={routeSearchQueryToParams(parsed.query).toString()}
+        />
+      </div>
+    );
+  }
+
   const ip = extractClientIp(await headers());
   const rateLimitResult = await checkRoutesSearchRateLimit(ip);
   if (rateLimitResult.kind !== "allowed") {

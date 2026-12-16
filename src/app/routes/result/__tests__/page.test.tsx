@@ -1,4 +1,4 @@
-import { describe, expect, test, vi, beforeEach } from "vitest";
+import { afterEach, describe, expect, test, vi, beforeEach } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { User } from "@/lib/domain/user";
 
@@ -106,5 +106,48 @@ describe("RouteResultPage", () => {
     const html = renderToStaticMarkup(element);
 
     expect(html).toContain("経路検索を一時的に停止しています");
+  });
+
+  describe("Vercel 上", () => {
+    const ORIGINAL_ENV = { ...process.env };
+    const PARAMS = {
+      originType: "home_station",
+      destinationType: "station",
+      destinationId: YOKOHAMA,
+      mode: "easy",
+    };
+
+    beforeEach(() => {
+      process.env.VERCEL_ENV = "production";
+      process.env.TURNSTILE_SECRET_KEY = "1x0000000000000000000000000000000AA";
+      process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY = "1x00000000000000000000AA";
+    });
+
+    afterEach(() => {
+      process.env = { ...ORIGINAL_ENV };
+    });
+
+    test("URL を直接開いても結果パスが無ければ Turnstile を表示し、AI 呼び出しへ進まない", async () => {
+      const { default: RouteResultPage } = await import("@/app/routes/result/page");
+
+      const element = await RouteResultPage({
+        searchParams: Promise.resolve({ ...PARAMS, pass: "crafted" }),
+      });
+      const html = renderToStaticMarkup(element);
+
+      expect(html).toContain("ロボットでないことを確認しています");
+      expect(checkRoutesSearchRateLimitMock).not.toHaveBeenCalled();
+    });
+
+    test("サイトキーが未設定なら停止中の案内を出す", async () => {
+      delete process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+      const { default: RouteResultPage } = await import("@/app/routes/result/page");
+
+      const html = renderToStaticMarkup(
+        await RouteResultPage({ searchParams: Promise.resolve(PARAMS) })
+      );
+
+      expect(html).toContain("経路検索を一時的に停止しています");
+    });
   });
 });
