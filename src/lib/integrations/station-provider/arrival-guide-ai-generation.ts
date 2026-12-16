@@ -2,6 +2,7 @@
 // ai-route-generation.ts / station-provider/ai-generation.ts の Search Grounding呼び出しは
 // 今回のスコープ外のため変更していない(docs参照)。
 import { searchAndGenerateStructuredContent } from "@/lib/integrations/ai/GeminiAiSdkClient";
+import type { OutputTokenBudget } from "@/lib/integrations/ai/output-token-budget";
 import type { GuideStep, GuideStepType } from "@/lib/domain/route";
 import type { ConfidenceLevel } from "@/lib/domain/confidence";
 import { capConfidenceForProvenance } from "@/lib/domain/confidence";
@@ -9,6 +10,9 @@ import type { Coordinates } from "@/lib/domain/station";
 
 const MAX_TEXT_LENGTH = 200;
 const MAX_STEPS = 8;
+// 改札から出口までの道順を数ステップで答える検索と、最大8ステップの JSON 抽出。
+// 思考の余裕を足した値。
+const OUTPUT_BUDGET: OutputTokenBudget = { search: 8192, extract: 4096 };
 
 /**
  * AIに生成させてよいステップ種別。改札(gateName)から出口(exitName)までの
@@ -123,7 +127,8 @@ confidenceは、あなた自身がその情報にどれだけ自信があるか�
     NARRATIVE_SCHEMA,
     "arrival-guide-narrative-steps",
     "gemini-3.8-flash",
-    "gemini-3.8-flash"
+    "gemini-3.8-flash",
+    OUTPUT_BUDGET
   );
 
   if (result === null || typeof result !== 'object' || !Array.isArray(result.steps)) {

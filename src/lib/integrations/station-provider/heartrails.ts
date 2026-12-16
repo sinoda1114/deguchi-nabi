@@ -2,7 +2,13 @@ import type { Station } from "@/lib/domain/station";
 
 const HEARTRAILS_URL = "https://express.heartrails.com/api/json";
 const REQUEST_TIMEOUT_MS = 5000;
-const MAX_NAME_LENGTH = 50;
+// stationId に埋め込まれた駅名はそのまま Gemini のプロンプトへ入るため、
+// HeartRails 応答の検証と stationId の復号で同じ上限を使う(実在の駅名は 20 字に満たない)。
+const MAX_NAME_LENGTH = 40;
+// 復号前の stationId 全体の上限。駅名 40 字をパーセントエンコードしても収まり、
+// 巨大な入力を正規表現へ通さないための値。
+const MAX_STATION_ID_LENGTH = 600;
+const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/;
 const MAX_LINE_NAME_LENGTH = 50;
 const MAX_QUERY_LENGTH = 50;
 const HR_ID_PREFIX = "hr_";
@@ -50,6 +56,7 @@ function stationIdFor(name: string, x: number, y: number): string {
  * 路線名等の充実化のためだけの最適化に留まる)。
  */
 export function decodeHeartRailsStationId(stationId: string): Station | null {
+  if (stationId.length > MAX_STATION_ID_LENGTH) return null;
   if (!stationId.startsWith(HR_ID_PREFIX)) return null;
   const rest = stationId.slice(HR_ID_PREFIX.length);
   const match = rest.match(/^(.+)_(-?\d+\.\d{4})_(-?\d+\.\d{4})$/);
@@ -60,10 +67,14 @@ export function decodeHeartRailsStationId(stationId: string): Station | null {
   const y = Number(yStr);
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
 
-  let name: string;
+  let decodedName: string;
   try {
-    name = decodeURIComponent(encodedName);
+    decodedName = decodeURIComponent(encodedName);
   } catch {
+    return null;
+  }
+  const name = decodedName.trim();
+  if (name.length === 0 || name.length > MAX_NAME_LENGTH || CONTROL_CHARACTERS.test(name)) {
     return null;
   }
 

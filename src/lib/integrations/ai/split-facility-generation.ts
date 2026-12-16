@@ -3,8 +3,11 @@ import type { NamedFacility } from "@/lib/domain/facility-recommendation";
 import type { Coordinates } from "@/lib/domain/station";
 import { searchAndGenerateStructuredContentWithSearchText } from "@/lib/integrations/ai/GeminiClient";
 import { groundedAiConfidence } from "@/lib/integrations/station-provider/ai-generation";
+import type { OutputTokenBudget } from "@/lib/integrations/ai/output-token-budget";
 
 const MODEL = "gemini-3.8-flash";
+// 名前1件を挙げる短い検索と、3項目だけの JSON 抽出。思考の余裕を足した値。
+const OUTPUT_BUDGET: OutputTokenBudget = { search: 8192, extract: 2048 };
 /** 分割生成は1回限り。フル単一呼び出し(100秒)を重ねない。 */
 export const SPLIT_SEARCH_TIMEOUT_MS = 25_000;
 
@@ -65,6 +68,7 @@ export async function generateExitOnly(input: {
     "出口名を name、接続改札名があれば pairedName、確信度を confidence に入れよ。検索テキストに無い名前は空文字。",
     NAME_SCHEMA,
     MODEL,
+    OUTPUT_BUDGET,
     SPLIT_SEARCH_TIMEOUT_MS
   );
   if (!result) return { exit: null, pairedGateName: null };
@@ -90,6 +94,7 @@ export async function generateGateOnly(input: {
     "改札名を name、接続出口名があれば pairedName、確信度を confidence に入れよ。検索テキストに無い名前は空文字。",
     NAME_SCHEMA,
     MODEL,
+    OUTPUT_BUDGET,
     SPLIT_SEARCH_TIMEOUT_MS
   );
   if (!result) return { gate: null, pairedExitName: null };

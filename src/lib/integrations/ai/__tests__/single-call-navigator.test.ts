@@ -529,7 +529,7 @@ describe("generateSingleCallNavigatorGuide", () => {
     );
 
     expect(searchAndGenerateStructuredContentWithSearchText).toHaveBeenCalledTimes(1);
-    expect(searchAndGenerateStructuredContentWithSearchText.mock.calls[0]?.[5]).toBe(
+    expect(searchAndGenerateStructuredContentWithSearchText.mock.calls[0]?.[6]).toBe(
       CATALOG_FIRST_SEARCH_TIMEOUT_MS
     );
     expect(result?.lines).toEqual(["相鉄本線"]);
@@ -583,7 +583,7 @@ describe("generateSingleCallNavigatorGuide", () => {
     const first = await run.first;
     expect(first?.lines).toEqual(["相鉄・東急直通線"]);
     expect(searchAndGenerateStructuredContentWithSearchText).toHaveBeenCalledTimes(2);
-    expect(searchAndGenerateStructuredContentWithSearchText.mock.calls[1]?.[5]).toBe(
+    expect(searchAndGenerateStructuredContentWithSearchText.mock.calls[1]?.[6]).toBe(
       retrySearchTimeoutMs(CATALOG_FIRST_SEARCH_TIMEOUT_MS)
     );
     vi.mocked(Date.now).mockRestore();
