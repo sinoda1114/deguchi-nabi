@@ -2,6 +2,7 @@ import { createGoogle } from "@ai-sdk/google";
 import { generateObject, generateText, jsonSchema } from "ai";
 import * as aiModuleStatic from "ai";
 import { scheduleLangfuseFlush } from "./langfuse-flush";
+import type { OutputTokenBudget } from "./output-token-budget";
 
 declare global {
   var __diagAiModuleRegisterTelemetryRef: unknown;
@@ -77,52 +78,6 @@ function toObjectSchema(responseSchema: object) {
 }
 
 /**
- * Vercel AI SDK(generateObject)ベースのJSON構造化出力を生成する薄いラッパー。
- * GeminiClient.ts の generateStructuredContent と同じ契約(シグネチャ・
- * エラーハンドリング方針・タイムアウト値)を維持する。
- *
- * ネットワーク障害・タイムアウト・不正な応答(NoObjectGeneratedError等)は
- * 全て null を返す(例外を投げない)。AI生成はあくまで補助的なフォールバックであり、
- * その障害で呼び出し元の処理全体を落としてはならないため。
- *
- * experimental_telemetry(AI SDK 7では `telemetry` に改称、旧名は非推奨エイリアスとして
- * 引き続き利用可)を有効化し、Langfuse等のOpenTelemetry連携で呼び出し元をトレース上で
- * 識別できるよう functionId に callerId(呼び出し元の識別子)を付与する
- * (telemetryのmetadataフィールドはAI SDK 7の型定義上、関数によって受け付ける形が
- * 異なり型エラーになったため今回は使わず、functionIdのみで識別する)。
- */
-export async function generateStructuredContent<T>(
-  apiKey: string,
-  prompt: string,
-  responseSchema: object,
-  model: string,
-  callerId: string = "gemini-ai-sdk.generateStructuredContent"
-): Promise<T | null> {
-  diagLogAiModuleIdentity();
-  try {
-    const google = googleProvider(apiKey);
-    const { object } = await generateObject({
-      model: google(model),
-      // 既存コードは生のJSON Schemaオブジェクトを扱っており(Zodスキーマ化はしていない)、
-      // その資産をそのまま流用できるよう jsonSchema() でAI SDK互換の型にラップする。
-      schema: toObjectSchema(responseSchema),
-      prompt,
-      abortSignal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      telemetry: {
-        isEnabled: true,
-        functionId: callerId,
-      },
-    });
-    return object as T;
-  } catch {
-    return null;
-  } finally {
-    // 成否に関わらずtelemetryは送る(失敗時の原因調査こそLangfuseで見たい対象のため)。
-    scheduleLangfuseFlush();
-  }
-}
-
-/**
  * Google Search Grounding + 構造化出力の2段階呼び出し(Vercel AI SDK版)。
  *
  * AI SDKの Google provider も、生のGemini APIと同様に `tools`(google_search)と
@@ -144,6 +99,7 @@ export async function searchAndGenerateStructuredContent<T>(
   callerId: string,
   searchModel: string,
   extractionModel: string,
+  budget: OutputTokenBudget,
   searchTimeoutMs: number = SEARCH_REQUEST_TIMEOUT_MS
 ): Promise<T | null> {
   diagLogAiModuleIdentity();
@@ -154,6 +110,7 @@ export async function searchAndGenerateStructuredContent<T>(
       model: google(searchModel),
       tools: { google_search: google.tools.googleSearch({}) },
       prompt: searchPrompt,
+      maxOutputTokens: budget.search,
       abortSignal: AbortSignal.timeout(searchTimeoutMs),
       telemetry: {
         isEnabled: true,
@@ -161,6 +118,9 @@ export async function searchAndGenerateStructuredContent<T>(
       },
     });
 
+    if (searchResult.finishReason === "length") {
+      console.info("[gemini]", { event: "gemini_max_tokens", callerId, phase: "search" });
+    }
     const groundingMetadata = (
       searchResult.providerMetadata?.google as GoogleProviderTelemetryMetadata | undefined
     )?.groundingMetadata;
@@ -175,6 +135,7 @@ export async function searchAndGenerateStructuredContent<T>(
       model: google(extractionModel),
       schema: toObjectSchema(responseSchema),
       prompt: `${extractionInstruction}\n\n${searchResult.text}`,
+      maxOutputTokens: budget.extract,
       abortSignal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       telemetry: {
         isEnabled: true,

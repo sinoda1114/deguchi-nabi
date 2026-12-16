@@ -1,6 +1,7 @@
 import type { Confidence, Provenance } from "./confidence";
 import type { FacilityType } from "./station";
 import type { FacilityRecommendation } from "./facility-recommendation";
+import type { GateExitRelation } from "./gate-exit-relation";
 
 export type RouteMode = "fastest" | "easy" | "accessible";
 
@@ -128,6 +129,11 @@ export interface ArrivalGuide {
    * 保持する。
    */
   facility: FacilityRecommendation;
+  /**
+   * 改札＝出口の UX 判定。facility.pair.exit は書き換えない。
+   * isScoringBothHit / TripleHit はこれを見ない。
+   */
+  gateExitRelation?: GateExitRelation;
 }
 
 /**
@@ -155,6 +161,17 @@ export interface UnifiedArrivalGuide {
   } | null;
   facility: FacilityRecommendation;
   walkingSteps: GuideStep[];
+  /**
+   * true のとき、boardingPosition が null でも独立した getBoardingPosition を
+   * 走らせない。収録カタログで改札・出口を確定した経路で使う。号車は
+   * boardingPosition（共有 .first）か、無いときだけ getBoardingForChosenGate。
+   */
+  omitIndependentBoarding?: boolean;
+  /**
+   * 収録・OSM で独立した出口が何件あるか。無いとき null。
+   * 改札＝出口の保守的判定で、地図上に別出口があるのに gate-only 成功にしない。
+   */
+  knownSeparateExitCount?: number | null;
 }
 
 export interface RouteGuide {

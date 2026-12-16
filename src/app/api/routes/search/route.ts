@@ -2,8 +2,17 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth/session";
 import { addHistoryEntry } from "@/lib/store/history-repository";
 import { resolveAndSearchRoute } from "@/lib/services/route-search-orchestrator";
-import type { RouteMode } from "@/lib/domain/route";
-import { checkRoutesSearchRateLimit, extractClientIp } from "@/lib/rate-limit/ip-rate-limit";
+import {
+  parseRouteSearchQuery,
+  type RawRouteSearchParams,
+} from "@/lib/services/route-search-query";
+import { TURNSTILE_REJECTED_MESSAGE, verifyTurnstileToken } from "@/lib/turnstile/verify-turnstile";
+import {
+  checkRoutesSearchRateLimit,
+  extractClientIp,
+  RATE_LIMITED_MESSAGE,
+  SEARCH_UNAVAILABLE_MESSAGE,
+} from "@/lib/rate-limit/ip-rate-limit";
 
 // 全駅間の経路・乗車位置・改札・出口・徒歩ルートをGemini Search Groundingで
 // 検索するため、プラットフォームのデフォルト実行時間上限より長くかかりうる。
@@ -33,60 +42,56 @@ import { checkRoutesSearchRateLimit, extractClientIp } from "@/lib/rate-limit/ip
 // 安全マージンを見て290秒に引き上げる。
 export const maxDuration = 290;
 
-const VALID_MODES: RouteMode[] = ["fastest", "easy", "accessible"];
+// current_location は位置情報から選んだ駅で、サーバー側では駅指定と同じに扱う。
+function toRawParams(body: unknown): RawRouteSearchParams {
+  const b = (body ?? {}) as {
+    origin?: { type?: unknown; stationId?: unknown };
+    destination?: { type?: unknown; stationId?: unknown; placeId?: unknown };
+    mode?: unknown;
+  };
+  return {
+    originType: b.origin?.type === "current_location" ? "station" : b.origin?.type,
+    originStationId: b.origin?.stationId,
+    destinationType: b.destination?.type,
+    destinationId: b.destination?.type === "place" ? b.destination.placeId : b.destination?.stationId,
+    mode: b.mode,
+  };
+}
 
 export async function POST(req: NextRequest) {
-  // 未認証かつAI課金が発生するエンドポイントのため、bodyパースの前に
-  // IPベースのレートリミットを判定する(Serperクレジット枯渇=アプリ全体停止
-  // という懸念に対する防壁。PR4)。
+  // 未認証かつGemini課金が発生するエンドポイントのため、入力の解釈→Turnstile→
+  // IPベースのレートリミットの順に通ったものだけを検索へ進める。
+  const body = await req.json().catch(() => null);
+  const parsed = parseRouteSearchQuery(toRawParams(body));
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: 400 });
+  }
+  const { origin, destination, mode } = parsed.query;
+
   const ip = extractClientIp(req.headers);
+  const verdict = await verifyTurnstileToken(body?.turnstileToken, ip);
+  if (verdict === "rejected") {
+    return NextResponse.json({ error: TURNSTILE_REJECTED_MESSAGE }, { status: 403 });
+  }
+  if (verdict === "unavailable") {
+    return NextResponse.json({ error: SEARCH_UNAVAILABLE_MESSAGE }, { status: 503 });
+  }
+
   const rateLimitResult = await checkRoutesSearchRateLimit(ip);
-  if (!rateLimitResult.allowed) {
+  if (rateLimitResult.kind === "limited") {
     return NextResponse.json(
-      { error: "アクセスが集中しています。しばらく待ってから再度お試しください。" },
-      {
-        status: 429,
-        headers: { "Retry-After": String(rateLimitResult.retryAfterSeconds ?? 60) },
-      }
+      { error: RATE_LIMITED_MESSAGE },
+      { status: 429, headers: { "Retry-After": String(rateLimitResult.retryAfterSeconds) } }
     );
   }
-
-  const body = await req.json().catch(() => null);
-
-  const mode: RouteMode = VALID_MODES.includes(body?.mode) ? body.mode : "easy";
-
-  const origin = body?.origin;
-  const destination = body?.destination;
-
-  if (
-    origin?.type !== "home_station" &&
-    !(origin?.type === "station" && typeof origin.stationId === "string") &&
-    !(origin?.type === "current_location" && typeof origin.stationId === "string")
-  ) {
-    return NextResponse.json({ error: "出発地を特定できません" }, { status: 400 });
-  }
-  if (
-    !(destination?.type === "station" && typeof destination.stationId === "string") &&
-    !(destination?.type === "place" && typeof destination.placeId === "string")
-  ) {
-    return NextResponse.json({ error: "目的地を特定できません" }, { status: 400 });
+  if (rateLimitResult.kind === "unavailable") {
+    return NextResponse.json({ error: SEARCH_UNAVAILABLE_MESSAGE }, { status: 503 });
   }
 
   const sessionUser = await getSessionUser();
 
   const result = await resolveAndSearchRoute(
-    {
-      origin:
-        origin.type === "home_station"
-          ? { type: "home_station" }
-          : { type: "station", stationId: origin.stationId },
-      destination:
-        destination.type === "station"
-          ? { type: "station", stationId: destination.stationId }
-          : { type: "place", placeId: destination.placeId },
-      mode,
-      accessibility: body?.accessibility,
-    },
+    { origin, destination, mode, accessibility: body?.accessibility },
     sessionUser
   );
 

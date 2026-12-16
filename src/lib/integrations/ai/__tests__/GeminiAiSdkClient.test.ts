@@ -33,95 +33,14 @@ vi.mock("../langfuse-flush", () => ({
   scheduleLangfuseFlush: () => scheduleLangfuseFlushMock(),
 }));
 
+const BUDGET = { search: 8192, extract: 2048 };
+
 describe("GeminiAiSdkClient", () => {
   const originalAbortTimeout = AbortSignal.timeout;
 
   afterEach(() => {
     AbortSignal.timeout = originalAbortTimeout;
     vi.clearAllMocks();
-  });
-
-  describe("generateStructuredContent", () => {
-    test("正常系: generateObjectの結果をそのまま返す", async () => {
-      generateObjectMock.mockResolvedValue({ object: { ok: true } });
-
-      const { generateStructuredContent } = await import("../GeminiAiSdkClient");
-      const result = await generateStructuredContent("key", "prompt", { type: "object" }, "gemini-3.5-flash");
-
-      expect(result).toEqual({ ok: true });
-      expect(createGoogleMock).toHaveBeenCalledWith({ apiKey: "key" });
-      expect(generateObjectMock).toHaveBeenCalledTimes(1);
-      const callArgs = generateObjectMock.mock.calls[0][0];
-      expect(callArgs.prompt).toBe("prompt");
-      expect(callArgs.telemetry?.isEnabled).toBe(true);
-    });
-
-    test("タイムアウト設定は15秒以内", async () => {
-      const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
-      generateObjectMock.mockResolvedValue({ object: {} });
-
-      const { generateStructuredContent } = await import("../GeminiAiSdkClient");
-      await generateStructuredContent("key", "prompt", { type: "object" }, "gemini-3.5-flash");
-
-      expect(timeoutSpy).toHaveBeenCalledTimes(1);
-      expect(timeoutSpy.mock.calls[0][0]).toBeLessThanOrEqual(15000);
-    });
-
-    test("タイムアウト・API障害時はnullを返す(例外を投げない)", async () => {
-      generateObjectMock.mockRejectedValue(new Error("timeout"));
-
-      const { generateStructuredContent } = await import("../GeminiAiSdkClient");
-      const result = await generateStructuredContent("key", "prompt", { type: "object" }, "gemini-3.5-flash");
-
-      expect(result).toBeNull();
-    });
-
-    test("不正な応答(NoObjectGeneratedError相当)はnullを返す", async () => {
-      generateObjectMock.mockRejectedValue(new Error("NoObjectGeneratedError"));
-
-      const { generateStructuredContent } = await import("../GeminiAiSdkClient");
-      const result = await generateStructuredContent("key", "prompt", { type: "object" }, "gemini-3.5-flash");
-
-      expect(result).toBeNull();
-    });
-
-    test("responseSchemaがtypeフィールドを持たない場合はnullを返す(例外を投げない、不正スキーマがそのままAI SDKへ渡らないようにするガード)", async () => {
-      generateObjectMock.mockResolvedValue({ object: { ok: true } });
-
-      const { generateStructuredContent } = await import("../GeminiAiSdkClient");
-      const result = await generateStructuredContent("key", "prompt", {}, "gemini-3.5-flash");
-
-      expect(result).toBeNull();
-      expect(generateObjectMock).not.toHaveBeenCalled();
-    });
-
-    test("responseSchemaが配列の場合はnullを返す(例外を投げない)", async () => {
-      generateObjectMock.mockResolvedValue({ object: { ok: true } });
-
-      const { generateStructuredContent } = await import("../GeminiAiSdkClient");
-      const result = await generateStructuredContent("key", "prompt", [] as unknown as object, "gemini-3.5-flash");
-
-      expect(result).toBeNull();
-      expect(generateObjectMock).not.toHaveBeenCalled();
-    });
-
-    test("成功時もLangfuseへのflushをスケジュールする", async () => {
-      generateObjectMock.mockResolvedValue({ object: { ok: true } });
-
-      const { generateStructuredContent } = await import("../GeminiAiSdkClient");
-      await generateStructuredContent("key", "prompt", { type: "object" }, "gemini-3.5-flash");
-
-      expect(scheduleLangfuseFlushMock).toHaveBeenCalledTimes(1);
-    });
-
-    test("失敗時(null返却)もLangfuseへのflushをスケジュールする(telemetryは成否問わず送る)", async () => {
-      generateObjectMock.mockRejectedValue(new Error("timeout"));
-
-      const { generateStructuredContent } = await import("../GeminiAiSdkClient");
-      await generateStructuredContent("key", "prompt", { type: "object" }, "gemini-3.5-flash");
-
-      expect(scheduleLangfuseFlushMock).toHaveBeenCalledTimes(1);
-    });
   });
 
   describe("searchAndGenerateStructuredContent", () => {
@@ -146,8 +65,9 @@ describe("GeminiAiSdkClient", () => {
         "extract",
         { type: "object" },
         "test-caller",
-        "gemini-3.5-flash",
-        "gemini-3.1-flash-lite"
+        "gemini-3.8-flash",
+        "gemini-3.1-flash-lite",
+        BUDGET
       );
 
       expect(result).toEqual({ steps: [] });
@@ -177,8 +97,9 @@ describe("GeminiAiSdkClient", () => {
         "extract",
         { type: "object" },
         "test-caller",
-        "gemini-3.5-flash",
-        "gemini-3.1-flash-lite"
+        "gemini-3.8-flash",
+        "gemini-3.1-flash-lite",
+        BUDGET
       );
 
       expect(timeoutSpy.mock.calls.map(([timeout]) => timeout)).toEqual([55_000, 15_000]);
@@ -197,8 +118,9 @@ describe("GeminiAiSdkClient", () => {
         "extract",
         {},
         "test-caller",
-        "gemini-3.5-flash",
-        "gemini-3.1-flash-lite"
+        "gemini-3.8-flash",
+        "gemini-3.1-flash-lite",
+        BUDGET
       );
 
       expect(result).toBeNull();
@@ -215,8 +137,9 @@ describe("GeminiAiSdkClient", () => {
         "extract",
         {},
         "test-caller",
-        "gemini-3.5-flash",
-        "gemini-3.1-flash-lite"
+        "gemini-3.8-flash",
+        "gemini-3.1-flash-lite",
+        BUDGET
       );
 
       expect(result).toBeNull();
@@ -238,8 +161,9 @@ describe("GeminiAiSdkClient", () => {
         "extract",
         { type: "object" },
         "test-caller",
-        "gemini-3.5-flash",
-        "gemini-3.1-flash-lite"
+        "gemini-3.8-flash",
+        "gemini-3.1-flash-lite",
+        BUDGET
       );
 
       expect(scheduleLangfuseFlushMock).toHaveBeenCalledTimes(1);
@@ -255,8 +179,9 @@ describe("GeminiAiSdkClient", () => {
         "extract",
         {},
         "test-caller",
-        "gemini-3.5-flash",
-        "gemini-3.1-flash-lite"
+        "gemini-3.8-flash",
+        "gemini-3.1-flash-lite",
+        BUDGET
       );
 
       expect(scheduleLangfuseFlushMock).toHaveBeenCalledTimes(1);
@@ -278,11 +203,12 @@ describe("GeminiAiSdkClient", () => {
         "extract",
         { type: "object" },
         "unified-arrival-guide",
-        "gemini-3.5-flash",
-        "gemini-3.1-flash-lite"
+        "gemini-3.8-flash",
+        "gemini-3.1-flash-lite",
+        BUDGET
       );
 
-      expect(generateTextMock.mock.calls[0][0].model).toEqual({ modelId: "gemini-3.5-flash" });
+      expect(generateTextMock.mock.calls[0][0].model).toEqual({ modelId: "gemini-3.8-flash" });
       expect(generateObjectMock.mock.calls[0][0].model).toEqual({ modelId: "gemini-3.1-flash-lite" });
     });
 
@@ -303,8 +229,9 @@ describe("GeminiAiSdkClient", () => {
         "extract",
         { type: "object" },
         "unified-arrival-guide",
-        "gemini-3.5-flash",
+        "gemini-3.8-flash",
         "gemini-3.1-flash-lite",
+        BUDGET,
         90_000
       );
 
@@ -328,11 +255,37 @@ describe("GeminiAiSdkClient", () => {
         "extract",
         { type: "object" },
         "test-caller",
-        "gemini-3.5-flash",
-        "gemini-3.1-flash-lite"
+        "gemini-3.8-flash",
+        "gemini-3.1-flash-lite",
+        BUDGET
       );
 
       expect(timeoutSpy.mock.calls.map(([timeout]) => timeout)).toEqual([55_000, 15_000]);
+    });
+
+    test("検索と抽出の SDK 呼び出しにそれぞれの maxOutputTokens を渡す", async () => {
+      generateTextMock.mockResolvedValue({
+        text: "検索結果テキスト",
+        providerMetadata: {
+          google: { groundingMetadata: { webSearchQueries: ["q1"] } },
+        },
+      });
+      generateObjectMock.mockResolvedValue({ object: {} });
+
+      const { searchAndGenerateStructuredContent } = await import("../GeminiAiSdkClient");
+      await searchAndGenerateStructuredContent(
+        "key",
+        "search prompt",
+        "extract",
+        { type: "object" },
+        "test-caller",
+        "gemini-3.8-flash",
+        "gemini-3.1-flash-lite",
+        BUDGET
+      );
+
+      expect(generateTextMock.mock.calls[0][0].maxOutputTokens).toBe(8192);
+      expect(generateObjectMock.mock.calls[0][0].maxOutputTokens).toBe(2048);
     });
   });
 });

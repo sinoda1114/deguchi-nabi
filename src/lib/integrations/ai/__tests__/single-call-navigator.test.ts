@@ -2,15 +2,39 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   buildNavigatorSearchPrompt,
   buildSharedGuideCacheKey,
+  CATALOG_FIRST_SEARCH_TIMEOUT_MS,
   generateSingleCallNavigatorGuide,
+  generateSingleCallNavigatorRun,
   getSharedSingleCallNavigatorGuide,
+  getSharedSingleCallNavigatorRun,
+  isRouteConsistent,
+  peekSharedSingleCallNavigatorRun,
+  retrySearchTimeoutMs,
+  selectFinalGuide,
+  type SingleCallNavigatorGuide,
 } from "../single-call-navigator";
 import type { Station } from "@/lib/domain/station";
+import { UECHABE_DOGENZAKA } from "@/lib/eval/exit-quality-gate";
+import { ON_STATION_RAIL_LINE_LABEL } from "@/lib/integrations/route-provider/same-station-route";
 
 const searchAndGenerateStructuredContentWithSearchText = vi.fn();
 vi.mock("@/lib/integrations/ai/GeminiClient", () => ({
   searchAndGenerateStructuredContentWithSearchText: (...args: unknown[]) =>
     searchAndGenerateStructuredContentWithSearchText(...args),
+}));
+
+// JevClientのモック
+const mockEvaluateRetryGate = vi.fn();
+const mockIsJevAvailable = vi.fn();
+const mockCreateJevConfig = vi.fn();
+const mockSelectBestFacilityPair = vi.fn();
+vi.mock("@/lib/integrations/ai/JevClient", () => ({
+  evaluateRetryGate: (...args: unknown[]) => mockEvaluateRetryGate(...args),
+  isJevAvailable: () => mockIsJevAvailable(),
+  createJevConfig: () => mockCreateJevConfig(),
+  selectBestFacilityPair: (...args: unknown[]) => mockSelectBestFacilityPair(...args),
+  evaluateRouteConsistency: vi.fn(),
+  evaluateFacilityCompleteness: vi.fn(),
 }));
 
 const NISHIYA: Station = {
@@ -67,6 +91,22 @@ describe("buildNavigatorSearchPrompt", () => {
     expect(prompt).not.toContain("付近の「");
   });
 
+  test("出発駅と到着駅が同一IDのとき同一駅（乗車不要）の指示を含める", () => {
+    const sakae: Station = {
+      stationId: "hr_sakae",
+      stationName: "栄駅",
+      operator: "",
+      lines: ["名古屋市営地下鉄東山線"],
+      prefecture: "愛知県",
+      latitude: 35.17,
+      longitude: 136.908,
+    };
+    const prompt = buildNavigatorSearchPrompt(sakae, sakae, "焼肉ワガママ気まま");
+    expect(prompt).toContain("同一駅（鉄道乗車不要）");
+    expect(prompt).toContain(ON_STATION_RAIL_LINE_LABEL);
+    expect(prompt).toContain("焼肉ワガママ気まま");
+  });
+
   test("実在確認と適合性検証の分離・逆算手順・複数改札比較・確証条件を含める(改善プロンプトの骨子)", () => {
     const prompt = buildNavigatorSearchPrompt(NISHIYA, SHIBUYA, "ウエチャベ");
     expect(prompt).toContain("実在確認と適合性検証は別物");
@@ -74,11 +114,120 @@ describe("buildNavigatorSearchPrompt", () => {
     expect(prompt).toContain("複数改札がある駅での比較");
     expect(prompt).toContain("確証ありと判断するための条件");
   });
+
+  test("収録確定の改札があるとき号車をその改札基準にし施設選定ブロックを出さない", () => {
+    const prompt = buildNavigatorSearchPrompt(
+      NISHIYA,
+      SHIBUYA,
+      "ウエチャベ",
+      UECHABE_DOGENZAKA.coordinates,
+      "道玄坂改札"
+    );
+    expect(prompt).toContain("収録データで「道玄坂改札」に確定");
+    expect(prompt).toContain("改札名・出口名の選定・比較・逆算は行わず");
+    expect(prompt).toContain("改札が確定していても検索自体を省略してはならない");
+    expect(prompt).not.toContain("目的地からの逆算");
+    expect(prompt).not.toContain("複数改札がある駅での比較");
+    expect(prompt).not.toContain("ハチ公改札");
+  });
+
+  test("収録改札が無いときは施設選定条項を足さない", () => {
+    const prompt = buildNavigatorSearchPrompt(NISHIYA, SHIBUYA, "ウエチャベ");
+    expect(prompt).not.toContain("【収録確定の改札】");
+    expect(prompt).toContain("目的地からの逆算");
+  });
+
+  test("catalogGate が null なら座標があっても収録条項を出さない", () => {
+    const prompt = buildNavigatorSearchPrompt(
+      NISHIYA,
+      SHIBUYA,
+      "ウエチャベ",
+      UECHABE_DOGENZAKA.coordinates,
+      null
+    );
+    expect(prompt).not.toContain("【収録確定の改札】");
+    expect(prompt).toContain("目的地からの逆算");
+  });
 });
 
 describe("generateSingleCallNavigatorGuide", () => {
   afterEach(() => {
     vi.clearAllMocks();
+    // JEVモックをリセット
+    mockIsJevAvailable.mockReturnValue(false);
+    mockCreateJevConfig.mockReturnValue(null);
+    mockEvaluateRetryGate.mockResolvedValue({ shouldRetry: false });
+    mockSelectBestFacilityPair.mockReset();
+  });
+
+  test("同一駅では transferCount 0 と同一駅ラインで guide を組み立てる", async () => {
+    const sakae: Station = {
+      stationId: "hr_sakae",
+      stationName: "栄駅",
+      operator: "",
+      lines: ["名古屋市営地下鉄東山線"],
+      prefecture: "愛知県",
+      latitude: 35.17,
+      longitude: 136.908,
+    };
+    const searchText = "降りる改札は矢場改札、利用する出口はラシック出口です。";
+    searchAndGenerateStructuredContentWithSearchText.mockResolvedValue(
+      mockResult(
+        {
+          lines: [ON_STATION_RAIL_LINE_LABEL],
+          transferCount: 0,
+          estimatedMinutes: 4,
+          facilityCandidates: [
+            { gateName: "矢場改札", exitName: "ラシック出口", confidence: "medium" },
+          ],
+        },
+        searchText
+      )
+    );
+
+    const result = await generateSingleCallNavigatorGuide(
+      "key",
+      sakae,
+      sakae,
+      "焼肉ワガママ気まま"
+    );
+
+    expect(result?.lines).toEqual([ON_STATION_RAIL_LINE_LABEL]);
+    expect(result?.transferCount).toBe(0);
+    if (result?.facility.state === "confirmed") {
+      expect(result.facility.pair.gate?.name).toBe("矢場改札");
+      expect(result.facility.pair.exit?.name).toBe("ラシック出口");
+    }
+  });
+
+  test("同一駅でモデルが transferCount 1 を返しても 0 に正規化する", async () => {
+    const sakae: Station = {
+      stationId: "hr_sakae",
+      stationName: "栄駅",
+      operator: "",
+      lines: ["名古屋市営地下鉄東山線"],
+      prefecture: "愛知県",
+      latitude: 35.17,
+      longitude: 136.908,
+    };
+    const searchText = "降りる改札は矢場改札、利用する出口はラシック出口です。";
+    searchAndGenerateStructuredContentWithSearchText.mockResolvedValue(
+      mockResult(
+        {
+          lines: ["名古屋市営地下鉄"],
+          transferCount: 1,
+          estimatedMinutes: 3,
+          facilityCandidates: [
+            { gateName: "矢場改札", exitName: "ラシック出口", confidence: "medium" },
+          ],
+        },
+        searchText
+      )
+    );
+
+    const result = await generateSingleCallNavigatorGuide("key", sakae, sakae, "店");
+    expect(result?.transferCount).toBe(0);
+    expect(result?.lines).toEqual([ON_STATION_RAIL_LINE_LABEL]);
   });
 
   test("正常な抽出結果からguideを組み立てる(改札・出口は1組のみ→confirmed)", async () => {
@@ -311,7 +460,8 @@ describe("generateSingleCallNavigatorGuide", () => {
     expect(searchAndGenerateStructuredContentWithSearchText).toHaveBeenCalledTimes(2);
   });
 
-  test("改札・出口の情報が両方とも確認できない(facility unavailable)場合も再試行する(本番実機で発覚した不具合の回帰テスト)", async () => {
+  test("改札・出口の情報が両方とも確認できない(facility unavailable)場合も再試行する。経路一致なら2回目を採用", async () => {
+    const CONSISTENT_RAW = { ...VALID_RAW, lines: ["相鉄本線"] }; // 経路を統一
     searchAndGenerateStructuredContentWithSearchText
       .mockResolvedValueOnce(
         mockResult({
@@ -320,7 +470,7 @@ describe("generateSingleCallNavigatorGuide", () => {
           estimatedMinutes: 13,
         })
       )
-      .mockResolvedValueOnce(mockResult(VALID_RAW));
+      .mockResolvedValueOnce(mockResult(CONSISTENT_RAW));
 
     const result = await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
     expect(searchAndGenerateStructuredContentWithSearchText).toHaveBeenCalledTimes(2);
@@ -356,17 +506,332 @@ describe("generateSingleCallNavigatorGuide", () => {
     await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
     expect(searchAndGenerateStructuredContentWithSearchText).toHaveBeenCalledTimes(1);
   });
+
+  test("収録改札があるとき facility unavailable でも施設再試行しない(経路の .first を維持)", async () => {
+    searchAndGenerateStructuredContentWithSearchText.mockResolvedValue(
+      mockResult({
+        lines: ["相鉄本線"],
+        transferCount: 0,
+        estimatedMinutes: 13,
+        boardingCarNumber: 8,
+        boardingDoorPosition: "前方",
+        boardingReason: "道玄坂改札の階段に近いため",
+        boardingConfidence: "medium",
+      })
+    );
+
+    const result = await generateSingleCallNavigatorGuide(
+      "key",
+      NISHIYA,
+      SHIBUYA,
+      "ウエチャベ",
+      UECHABE_DOGENZAKA.coordinates
+    );
+
+    expect(searchAndGenerateStructuredContentWithSearchText).toHaveBeenCalledTimes(1);
+    expect(searchAndGenerateStructuredContentWithSearchText.mock.calls[0]?.[6]).toBe(
+      CATALOG_FIRST_SEARCH_TIMEOUT_MS
+    );
+    expect(result?.lines).toEqual(["相鉄本線"]);
+    expect(result?.boarding?.carNumber).toBe(8);
+    expect(result?.facility.state).toBe("unavailable");
+  });
+
+  test("収録改札があっても 1 回目が null なら経路再試行する", async () => {
+    searchAndGenerateStructuredContentWithSearchText
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(mockResult(VALID_RAW));
+
+    const result = await generateSingleCallNavigatorGuide(
+      "key",
+      NISHIYA,
+      SHIBUYA,
+      "ウエチャベ",
+      UECHABE_DOGENZAKA.coordinates
+    );
+
+    expect(searchAndGenerateStructuredContentWithSearchText).toHaveBeenCalledTimes(2);
+    expect(result?.lines).toEqual(["相鉄・東急直通線"]);
+
+    const firstPrompt = String(searchAndGenerateStructuredContentWithSearchText.mock.calls[0]?.[1]);
+    const retryPrompt = String(searchAndGenerateStructuredContentWithSearchText.mock.calls[1]?.[1]);
+    expect(firstPrompt).toContain("【収録確定の改札】");
+    expect(retryPrompt).not.toContain("【収録確定の改札】");
+    expect(retryPrompt).toContain("目的地からの逆算");
+  });
+
+  test("収録1回目が70sでnullでも残り予算で再試行し first がそれを待つ", async () => {
+    let now = 1_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    searchAndGenerateStructuredContentWithSearchText
+      .mockImplementationOnce(async () => {
+        now += CATALOG_FIRST_SEARCH_TIMEOUT_MS;
+        return null;
+      })
+      .mockImplementationOnce(async () => {
+        now += 5_000;
+        return mockResult(VALID_RAW);
+      });
+
+    const run = generateSingleCallNavigatorRun(
+      "key",
+      NISHIYA,
+      SHIBUYA,
+      "ウエチャベ",
+      UECHABE_DOGENZAKA.coordinates
+    );
+    const first = await run.first;
+    expect(first?.lines).toEqual(["相鉄・東急直通線"]);
+    expect(searchAndGenerateStructuredContentWithSearchText).toHaveBeenCalledTimes(2);
+    expect(searchAndGenerateStructuredContentWithSearchText.mock.calls[1]?.[6]).toBe(
+      retrySearchTimeoutMs(CATALOG_FIRST_SEARCH_TIMEOUT_MS)
+    );
+    vi.mocked(Date.now).mockRestore();
+  });
+
+  test("1回目がヘッダ予算を使い切ってnullなら再試行しない", async () => {
+    let now = 1_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    searchAndGenerateStructuredContentWithSearchText.mockImplementation(async () => {
+      now += 100_000;
+      return null;
+    });
+
+    const run = generateSingleCallNavigatorRun(
+      "key",
+      NISHIYA,
+      SHIBUYA,
+      "ウエチャベ",
+      UECHABE_DOGENZAKA.coordinates
+    );
+    await expect(run.first).resolves.toBeNull();
+    expect(searchAndGenerateStructuredContentWithSearchText).toHaveBeenCalledTimes(1);
+    vi.mocked(Date.now).mockRestore();
+  });
+
+  test("1回目が速いnullなら first は再試行結果を待つ", async () => {
+    let now = 1_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    searchAndGenerateStructuredContentWithSearchText
+      .mockImplementationOnce(async () => {
+        now += 5_000;
+        return null;
+      })
+      .mockImplementationOnce(async () => {
+        now += 5_000;
+        return mockResult(VALID_RAW);
+      });
+
+    const run = generateSingleCallNavigatorRun(
+      "key",
+      NISHIYA,
+      SHIBUYA,
+      "ウエチャベ",
+      UECHABE_DOGENZAKA.coordinates
+    );
+    const first = await run.first;
+    expect(first?.lines).toEqual(["相鉄・東急直通線"]);
+    expect(searchAndGenerateStructuredContentWithSearchText).toHaveBeenCalledTimes(2);
+    vi.mocked(Date.now).mockRestore();
+  });
+
+  test("収録改札があるとき alternatives でも JEV 候補選択を呼ばない", async () => {
+    mockIsJevAvailable.mockReturnValue(true);
+    mockCreateJevConfig.mockReturnValue({ apiKey: "jev" });
+    mockSelectBestFacilityPair.mockResolvedValue({ selectedIndex: 0, reason: "should not run" });
+    searchAndGenerateStructuredContentWithSearchText.mockResolvedValue(
+      mockResult(
+        {
+          ...VALID_RAW,
+          facilityCandidates: [
+            { gateName: "道玄坂改札", exitName: "A1出口", confidence: "medium" },
+            { gateName: "ハチ公改札", exitName: "ハチ公口", confidence: "medium" },
+          ],
+        },
+        `${VALID_SEARCH_TEXT} ハチ公改札 ハチ公口`
+      )
+    );
+
+    const result = await generateSingleCallNavigatorGuide(
+      "key",
+      NISHIYA,
+      SHIBUYA,
+      "ウエチャベ",
+      UECHABE_DOGENZAKA.coordinates
+    );
+
+    expect(mockSelectBestFacilityPair).not.toHaveBeenCalled();
+    expect(result?.facility.state).toBe("alternatives");
+  });
+
+  describe("JEV統合（Phase 1: retry gate判定）", () => {
+    test("JEV_API_KEYが設定されていない場合、従来のルールベース判定を使用する", async () => {
+      mockIsJevAvailable.mockReturnValue(false);
+      searchAndGenerateStructuredContentWithSearchText.mockResolvedValue(
+        mockResult({
+          lines: ["相鉄本線"],
+          transferCount: 0,
+          estimatedMinutes: 13,
+        })
+      );
+
+      const result = await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
+      
+      // unavailableなのでretryされる（従来挙動）
+      expect(searchAndGenerateStructuredContentWithSearchText).toHaveBeenCalledTimes(2);
+      expect(mockEvaluateRetryGate).not.toHaveBeenCalled();
+      expect(result).not.toBeNull();
+      expect(result?.facility.state).toBe("unavailable");
+    });
+
+    test("JEV_API_KEYが設定されている場合、JEVによる判定を使用する", async () => {
+      mockIsJevAvailable.mockReturnValue(true);
+      mockCreateJevConfig.mockReturnValue({ apiKey: "test_key" });
+      mockEvaluateRetryGate.mockResolvedValue({ shouldRetry: false, reason: "JEV判定でretry不要" });
+
+      searchAndGenerateStructuredContentWithSearchText.mockResolvedValue(
+        mockResult({
+          lines: ["相鉄本線"],
+          transferCount: 0,
+          estimatedMinutes: 13,
+        })
+      );
+
+      const result = await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
+      
+      // JEVがshouldRetry=falseを返したのでretryされない
+      expect(searchAndGenerateStructuredContentWithSearchText).toHaveBeenCalledTimes(1);
+      expect(mockEvaluateRetryGate).toHaveBeenCalledTimes(1);
+      expect(result).not.toBeNull();
+      expect(result?.facility.state).toBe("unavailable");
+    });
+
+    test("JEVがshouldRetry=trueを返した場合、retryを実行する。経路一致なら2回目を採用", async () => {
+      const CONSISTENT_RAW = { ...VALID_RAW, lines: ["相鉄本線"] };
+      mockIsJevAvailable.mockReturnValue(true);
+      mockCreateJevConfig.mockReturnValue({ apiKey: "test_key" });
+      mockEvaluateRetryGate.mockResolvedValueOnce({ shouldRetry: true, reason: "JEV判定でretry必要" });
+
+      searchAndGenerateStructuredContentWithSearchText
+        .mockResolvedValueOnce(
+          mockResult({
+            lines: ["相鉄本線"],
+            transferCount: 0,
+            estimatedMinutes: 13,
+          })
+        )
+        .mockResolvedValueOnce(mockResult(CONSISTENT_RAW));
+
+      const result = await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
+      
+      // 1回目でJEVがretryと判定、2回目で成功
+      expect(searchAndGenerateStructuredContentWithSearchText).toHaveBeenCalledTimes(2);
+      expect(mockEvaluateRetryGate).toHaveBeenCalledTimes(1); // 2回目はconfirmedなので呼ばれない
+      expect(result?.facility.state).toBe("confirmed");
+    });
+
+    test("JEV判定がエラーの場合、ルールベース判定へフォールバックする。経路一致なので2回目も採用", async () => {
+      mockIsJevAvailable.mockReturnValue(true);
+      mockCreateJevConfig.mockReturnValue({ apiKey: "test_key" });
+      mockEvaluateRetryGate.mockRejectedValue(new Error("JEV API error"));
+
+      searchAndGenerateStructuredContentWithSearchText
+        .mockResolvedValueOnce(
+          mockResult({
+            lines: ["相鉄本線"],
+            transferCount: 0,
+            estimatedMinutes: 13,
+          })
+        )
+        .mockResolvedValueOnce(
+          mockResult({
+            lines: ["相鉄本線"],
+            transferCount: 0,
+            estimatedMinutes: 13,
+          })
+        );
+
+      const result = await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
+      
+      // JEVエラー時はルールベースへフォールバック、unavailableなのでretryされる
+      // 両方unavailableなので1回目を維持
+      expect(searchAndGenerateStructuredContentWithSearchText).toHaveBeenCalledTimes(2);
+      expect(mockEvaluateRetryGate).toHaveBeenCalled();
+      expect(result).not.toBeNull();
+      expect(result?.facility.state).toBe("unavailable");
+    });
+  });
+});
+
+const SHARED_GUIDE_OK: SingleCallNavigatorGuide = {
+  lines: ["相鉄本線"],
+  transferCount: 0,
+  estimatedMinutes: 35,
+  arrivalPlatformNumber: null,
+  boarding: {
+    carNumber: 8,
+    doorPosition: "前方",
+    reason: "道玄坂改札の階段に近いため",
+    confidenceLevel: "medium",
+  },
+  facility: { state: "unavailable", reason: "テスト用" },
+};
+
+describe("retrySearchTimeoutMs", () => {
+  test("70s の1回目nullでも再試行時間を残す", () => {
+    expect(retrySearchTimeoutMs(70_000)).toBe(25_000);
+  });
+
+  test("20s の速いnullは 55s 再試行", () => {
+    expect(retrySearchTimeoutMs(20_000)).toBe(55_000);
+  });
+
+  test("予算不足なら再試行しない", () => {
+    expect(retrySearchTimeoutMs(100_000)).toBeNull();
+  });
 });
 
 describe("getSharedSingleCallNavigatorGuide", () => {
-  test("同じキーで短時間内に呼ばれた場合、generatorは1回しか実行されない(2重課金防止)", async () => {
-    const generator = vi.fn().mockResolvedValue(null);
-    const key = buildSharedGuideCacheKey("st_nishiya", "st_shibuya", "ウエチャベ");
+  test("同じキーで短時間内に呼ばれた場合、成功したfinalはgeneratorを1回しか実行しない(2重課金防止)", async () => {
+    const generator = vi.fn().mockResolvedValue(SHARED_GUIDE_OK);
+    const key = buildSharedGuideCacheKey("st_nishiya", "st_shibuya", "成功再利用");
 
     await getSharedSingleCallNavigatorGuide(key, generator);
     await getSharedSingleCallNavigatorGuide(key, generator);
 
     expect(generator).toHaveBeenCalledTimes(1);
+  });
+
+  test("決着したnullは再利用せず、次のgetSharedでgeneratorを再実行する(再検索が即落ちしない)", async () => {
+    const generator = vi.fn().mockResolvedValue(null);
+    const key = buildSharedGuideCacheKey("st_nishiya", "st_shibuya", "失敗は再利用しない");
+
+    await getSharedSingleCallNavigatorGuide(key, generator);
+    await getSharedSingleCallNavigatorGuide(key, generator);
+
+    expect(generator).toHaveBeenCalledTimes(2);
+  });
+
+  test("in-flight中はfinalがnull予定でも同一runを共有する", async () => {
+    const key = buildSharedGuideCacheKey("st_nishiya", "st_shibuya", "in-flight共有");
+    let resolveFinal!: (value: SingleCallNavigatorGuide | null) => void;
+    const pending = new Promise<SingleCallNavigatorGuide | null>((resolve) => {
+      resolveFinal = resolve;
+    });
+    const generator = vi.fn(() => ({
+      first: pending,
+      final: pending,
+    }));
+
+    const run1 = getSharedSingleCallNavigatorRun(key, generator);
+    const run2 = getSharedSingleCallNavigatorRun(key, generator);
+    expect(generator).toHaveBeenCalledTimes(1);
+    expect(run1).toBe(run2);
+
+    resolveFinal(null);
+    await pending;
+    getSharedSingleCallNavigatorRun(key, generator);
+    expect(generator).toHaveBeenCalledTimes(2);
   });
 
   test("異なるキーでは別々にgeneratorが実行される", async () => {
@@ -378,6 +843,32 @@ describe("getSharedSingleCallNavigatorGuide", () => {
     await getSharedSingleCallNavigatorGuide(keyB, generator);
 
     expect(generator).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("peekSharedSingleCallNavigatorRun", () => {
+  test("未登録キーは null で、generator は起動しない", () => {
+    const key = buildSharedGuideCacheKey("st_nishiya", "st_shibuya", "peek-miss");
+    expect(peekSharedSingleCallNavigatorRun(key)).toBeNull();
+  });
+
+  test("共有済み run を generator なしで返す", async () => {
+    const key = buildSharedGuideCacheKey("st_nishiya", "st_shibuya", "peek-hit");
+    const generator = vi.fn(() => ({
+      first: Promise.resolve(null),
+      final: Promise.resolve(null),
+    }));
+    getSharedSingleCallNavigatorRun(key, generator);
+    const peeked = peekSharedSingleCallNavigatorRun(key);
+    expect(peeked).not.toBeNull();
+    expect(generator).toHaveBeenCalledTimes(1);
+    await peeked?.first;
+  });
+
+  test("決着したnullのあとpeekはnullを返す(失敗runを号車に使わない)", async () => {
+    const key = buildSharedGuideCacheKey("st_nishiya", "st_shibuya", "peek-after-null");
+    await getSharedSingleCallNavigatorGuide(key, () => Promise.resolve(null));
+    expect(peekSharedSingleCallNavigatorRun(key)).toBeNull();
   });
 });
 
@@ -404,5 +895,221 @@ describe("buildSharedGuideCacheKey", () => {
       lng: 139.1,
     });
     expect(keyA).toBe(keyB);
+  });
+});
+
+describe("isRouteConsistent", () => {
+  const createGuide = (
+    lines: string[],
+    transferCount: number,
+    platform: string | null
+  ): SingleCallNavigatorGuide => ({
+    lines,
+    transferCount,
+    estimatedMinutes: 35,
+    arrivalPlatformNumber: platform,
+    boarding: null,
+    facility: { state: "unavailable", reason: "テスト用" },
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+    mockIsJevAvailable.mockReturnValue(false);
+  });
+
+  test("同じ路線・乗換回数・番線なら一致", async () => {
+    const a = createGuide(["相鉄本線", "東急東横線"], 1, "3");
+    const b = createGuide(["相鉄本線", "東急東横線"], 1, "3");
+    expect(await isRouteConsistent(a, b)).toBe(true);
+  });
+
+  test("番線表記が異なっても数字が一致すれば一致（「3」vs「3番線」）", async () => {
+    const a = createGuide(["東急東横線"], 0, "3");
+    const b = createGuide(["東急東横線"], 0, "3番線");
+    expect(await isRouteConsistent(a, b)).toBe(true);
+  });
+
+  test("番線表記が異なっても数字が一致すれば一致（「2」vs「2番ホーム」）", async () => {
+    const a = createGuide(["東急東横線"], 0, "2");
+    const b = createGuide(["東急東横線"], 0, "2番ホーム");
+    expect(await isRouteConsistent(a, b)).toBe(true);
+  });
+
+  test("番線が片方nullなら一致とみなす", async () => {
+    const a = createGuide(["東急東横線"], 0, "3");
+    const b = createGuide(["東急東横線"], 0, null);
+    expect(await isRouteConsistent(a, b)).toBe(true);
+  });
+
+  test("番線の数字が異なれば不一致", async () => {
+    const a = createGuide(["東急東横線"], 0, "3");
+    const b = createGuide(["東急東横線"], 0, "5");
+    expect(await isRouteConsistent(a, b)).toBe(false);
+  });
+
+  test("路線名の中黒の有無は吸収される（「相鉄・JR直通線」vs「相鉄JR直通線」）", async () => {
+    const a = createGuide(["相鉄・JR直通線"], 0, null);
+    const b = createGuide(["相鉄JR直通線"], 0, null);
+    expect(await isRouteConsistent(a, b)).toBe(true);
+  });
+
+  test("路線名の末尾「線」の有無は吸収される（「東急東横線」vs「東急東横」）", async () => {
+    const a = createGuide(["東急東横線"], 0, null);
+    const b = createGuide(["東急東横"], 0, null);
+    expect(await isRouteConsistent(a, b)).toBe(true);
+  });
+
+  test("路線名の空白は吸収される（「東急 東横線」vs「東急東横線」）", async () => {
+    const a = createGuide(["東急 東横線"], 0, null);
+    const b = createGuide(["東急東横線"], 0, null);
+    expect(await isRouteConsistent(a, b)).toBe(true);
+  });
+
+  test("路線名の部分一致は許容される（「東急東横線」⊃「東横線」）", async () => {
+    const a = createGuide(["東急東横線"], 0, null);
+    const b = createGuide(["東横線"], 0, null);
+    expect(await isRouteConsistent(a, b)).toBe(true);
+  });
+
+  test("乗換回数が異なれば不一致", async () => {
+    const a = createGuide(["相鉄本線", "東急東横線"], 1, "3");
+    const b = createGuide(["相鉄本線", "東急東横線"], 0, "3");
+    expect(await isRouteConsistent(a, b)).toBe(false);
+  });
+
+  test("到着路線（末尾）が異なれば不一致", async () => {
+    const a = createGuide(["相鉄本線"], 0, null);
+    const b = createGuide(["東急東横線"], 0, null);
+    expect(await isRouteConsistent(a, b)).toBe(false);
+  });
+
+  test("ルールベースでtrue → JEV呼び出し不要（レイテンシ0）", async () => {
+    // JEVが有効でも、ルールベースでtrueなら即座にtrueを返す
+    mockIsJevAvailable.mockReturnValue(true);
+    mockCreateJevConfig.mockReturnValue({ apiKey: "test_key" });
+    
+    const a = createGuide(["東急東横線"], 0, "3");
+    const b = createGuide(["東急東横線"], 0, "3");
+    
+    const result = await isRouteConsistent(a, b);
+    
+    expect(result).toBe(true);
+  });
+
+  test("ルールベースでfalse + JEV未設定 → ルールベース結果（false）", async () => {
+    mockIsJevAvailable.mockReturnValue(false);
+    
+    const a = createGuide(["相鉄本線"], 0, null);
+    const b = createGuide(["東急東横線"], 0, null);
+    
+    const result = await isRouteConsistent(a, b);
+    
+    expect(result).toBe(false);
+  });
+});
+
+describe("selectFinalGuide", () => {
+  const createGuide = (
+    lines: string[],
+    transferCount: number,
+    platform: string | null,
+    facilityState: "unavailable" | "alternatives" | "confirmed"
+  ): SingleCallNavigatorGuide => ({
+    lines,
+    transferCount,
+    estimatedMinutes: 35,
+    arrivalPlatformNumber: platform,
+    boarding: null,
+    facility:
+      facilityState === "unavailable"
+        ? { state: "unavailable", reason: "テスト用" }
+        : facilityState === "alternatives"
+          ? {
+              state: "alternatives",
+              pairs: [
+                {
+                  gate: { name: "道玄坂改札", confidenceLevel: "medium" },
+                  exit: { name: "A1出口", confidenceLevel: "medium" },
+                  reason: null,
+                },
+              ],
+            }
+          : {
+              state: "confirmed",
+              pair: {
+                gate: { name: "道玄坂改札", confidenceLevel: "high" },
+                exit: { name: "A1出口", confidenceLevel: "high" },
+                reason: null,
+              },
+            },
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+    mockIsJevAvailable.mockReturnValue(false);
+  });
+
+  test("1回目がnull、2回目が正常なら2回目を返す", async () => {
+    const first = null;
+    const second = createGuide(["東急東横線"], 0, "3", "confirmed");
+    expect(await selectFinalGuide(first, second)).toBe(second);
+  });
+
+  test("1回目が正常、2回目がnullなら1回目を返す", async () => {
+    const first = createGuide(["東急東横線"], 0, "3", "unavailable");
+    const second = null;
+    expect(await selectFinalGuide(first, second)).toBe(first);
+  });
+
+  test("2回目が悪化（confirmed→alternatives）なら1回目を維持", async () => {
+    const first = createGuide(["東急東横線"], 0, "3", "confirmed");
+    const second = createGuide(["東急東横線"], 0, "3", "alternatives");
+    expect(await selectFinalGuide(first, second)).toBe(first);
+  });
+
+  test("2回目が悪化（alternatives→unavailable）なら1回目を維持", async () => {
+    const first = createGuide(["東急東横線"], 0, "3", "alternatives");
+    const second = createGuide(["東急東横線"], 0, "3", "unavailable");
+    expect(await selectFinalGuide(first, second)).toBe(first);
+  });
+
+  test("経路不一致なら1回目を維持（改善があっても矛盾を防ぐ）", async () => {
+    const first = createGuide(["相鉄本線"], 0, null, "unavailable");
+    const second = createGuide(["東急東横線"], 0, null, "confirmed");
+    expect(await selectFinalGuide(first, second)).toBe(first);
+  });
+
+  test("経路一致 & 改善（unavailable→confirmed）なら2回目のfacilityを採用", async () => {
+    const first = createGuide(["東急東横線"], 0, "3", "unavailable");
+    const second = createGuide(["東急東横線"], 0, "3", "confirmed");
+    const result = await selectFinalGuide(first, second);
+    
+    expect(result?.lines).toEqual(first.lines);
+    expect(result?.facility.state).toBe("confirmed");
+  });
+
+  test("経路一致 & 改善（unavailable→alternatives）なら2回目のfacilityを採用", async () => {
+    const first = createGuide(["東急東横線"], 0, "3", "unavailable");
+    const second = createGuide(["東急東横線"], 0, "3", "alternatives");
+    const result = await selectFinalGuide(first, second);
+    
+    expect(result?.lines).toEqual(first.lines);
+    expect(result?.facility.state).toBe("alternatives");
+  });
+
+  test("番線表記が異なっても数字一致なら経路一致として改善を採用（「3」vs「3番線」）", async () => {
+    const first = createGuide(["東急東横線"], 0, "3", "unavailable");
+    const second = createGuide(["東急東横線"], 0, "3番線", "confirmed");
+    const result = await selectFinalGuide(first, second);
+    
+    expect(result?.facility.state).toBe("confirmed");
+  });
+
+  test("路線名の中黒有無が異なっても経路一致として改善を採用", async () => {
+    const first = createGuide(["相鉄・東急直通線"], 0, null, "unavailable");
+    const second = createGuide(["相鉄東急直通線"], 0, null, "confirmed");
+    const result = await selectFinalGuide(first, second);
+    
+    expect(result?.facility.state).toBe("confirmed");
   });
 });

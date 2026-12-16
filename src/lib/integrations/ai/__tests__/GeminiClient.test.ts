@@ -6,6 +6,8 @@ import {
   searchAndGenerateStructuredContentWithSearchText,
 } from "../GeminiClient";
 
+const BUDGET = { search: 8192, extract: 2048 };
+
 function jsonResponse(body: unknown) {
   return {
     ok: true,
@@ -29,7 +31,7 @@ describe("callGemini のタイムアウト設定", () => {
       jsonResponse({ candidates: [{ content: { parts: [{ text: '{"ok":true}' }] } }] })
     ) as unknown as typeof fetch;
 
-    await generateStructuredContent("key", "prompt", {}, "gemini-3.5-flash");
+    await generateStructuredContent("key", "prompt", {}, "gemini-3.8-flash", 1024);
 
     expect(timeoutSpy).toHaveBeenCalledTimes(1);
     expect(timeoutSpy.mock.calls[0][0]).toBeLessThanOrEqual(15000);
@@ -63,7 +65,8 @@ describe("callGemini のタイムアウト設定", () => {
       "search prompt",
       "extract",
       {},
-      "gemini-3.5-flash"
+      "gemini-3.8-flash",
+      BUDGET
     );
 
     // 戻り値そのものを検証することで、タイムアウト値だけでなく一連の処理が
@@ -102,7 +105,8 @@ describe("callGemini のタイムアウト設定", () => {
       "extract",
       {},
       { data: "base64imagedata", mimeType: "image/png" },
-      "gemini-3.5-flash"
+      "gemini-3.8-flash",
+      BUDGET
     );
 
     expect(result).toEqual({ facilities: [] });
@@ -133,7 +137,8 @@ describe("callGemini のタイムアウト設定", () => {
       "extract",
       {},
       { data: "base64imagedata", mimeType: "image/png" },
-      "gemini-3.5-flash"
+      "gemini-3.8-flash",
+      BUDGET
     );
 
     const firstCallBody = JSON.parse(fetchMock.mock.calls[0][1].body as string);
@@ -154,10 +159,67 @@ describe("callGemini のタイムアウト設定", () => {
       "extract",
       {},
       { data: "base64imagedata", mimeType: "image/png" },
-      "gemini-3.5-flash"
+      "gemini-3.8-flash",
+      BUDGET
     );
 
     expect(result).toBeNull();
+  });
+});
+
+describe("maxOutputTokens", () => {
+  const originalFetch = global.fetch;
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    vi.restoreAllMocks();
+  });
+
+  function requestBodies(fetchMock: ReturnType<typeof vi.fn>) {
+    return fetchMock.mock.calls.map(([, init]) => JSON.parse((init as RequestInit).body as string));
+  }
+
+  test("検索フェーズと抽出フェーズにそれぞれの上限を付けて Gemini へ送る", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          candidates: [
+            {
+              content: { parts: [{ text: "検索結果" }] },
+              groundingMetadata: { webSearchQueries: ["q1"] },
+            },
+          ],
+        })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({ candidates: [{ content: { parts: [{ text: "{}" }] } }] })
+      );
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    await searchAndGenerateStructuredContentWithSearchText(
+      "key",
+      "search prompt",
+      "extract",
+      {},
+      "gemini-3.8-flash",
+      BUDGET
+    );
+
+    expect(requestBodies(fetchMock).map((b) => b.generationConfig.maxOutputTokens)).toEqual([
+      8192, 2048,
+    ]);
+  });
+
+  test("単発の構造化生成にも上限を付ける", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(jsonResponse({ candidates: [{ content: { parts: [{ text: "{}" }] } }] }));
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    await generateStructuredContent("key", "prompt", {}, "gemini-3.1-flash-lite", 4096);
+
+    expect(requestBodies(fetchMock)[0].generationConfig.maxOutputTokens).toBe(4096);
   });
 });
 
@@ -194,7 +256,8 @@ describe("searchAndGenerateStructuredContentWithSearchText", () => {
       "search prompt",
       "extract",
       {},
-      "gemini-3.5-flash"
+      "gemini-3.8-flash",
+      BUDGET
     );
 
     expect(result).toEqual({
@@ -213,7 +276,8 @@ describe("searchAndGenerateStructuredContentWithSearchText", () => {
       "search prompt",
       "extract",
       {},
-      "gemini-3.5-flash"
+      "gemini-3.8-flash",
+      BUDGET
     );
 
     expect(result).toBeNull();
@@ -242,7 +306,8 @@ describe("searchAndGenerateStructuredContentWithSearchText", () => {
       "search prompt",
       "extract",
       {},
-      "gemini-3.5-flash"
+      "gemini-3.8-flash",
+      BUDGET
     );
 
     expect(result).toBeNull();
