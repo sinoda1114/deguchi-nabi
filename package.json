@@ -15,7 +15,7 @@
     "@heroui/react": "3.2.2",
     "@heroui/styles": "3.2.2",
     "@langfuse/otel": "5.9.1",
-    "@langfuse/vercel-ai-sdk": "5.14.0",
+    "@langfuse/vercel-ai-sdk": "6.2.0",
     "@libsql/client": "0.17.4",
     "@opentelemetry/sdk-trace-node": "2.9.0",
     "@typesafe-ai/sdk": "0.6.0",
