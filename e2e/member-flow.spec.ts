@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
+import { blockExternal } from "./block-external-requests";
 
 const PASSWORD = "password123";
 
@@ -20,12 +21,7 @@ async function expectHomeStation(page: Page, email: string) {
   await expect(page.getByLabel("最寄り駅を検索")).toHaveValue("渋谷駅");
 }
 
-test.beforeEach(async ({ context, baseURL }) => {
-  await context.route(
-    (url) => url.origin !== baseURL,
-    (route) => route.abort()
-  );
-});
+test.beforeEach(({ context, baseURL }) => blockExternal(context, baseURL));
 
 test("会員登録、最寄り駅の設定、再読み込み、ログアウト、再ログインができる", async ({ page }) => {
   const email = `${randomUUID()}@example.com`;

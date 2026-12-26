@@ -1,11 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-
-/** 本物の Turnstile の代わりに、表示したらすぐ確認を通すスクリプト。 */
-const TURNSTILE_SCRIPT = `window.turnstile = {
-  render: (_container, { callback }) => { setTimeout(() => callback("e2e-token")); return "widget"; },
-  reset: () => {},
-  remove: () => {},
-};`;
+import { blockExternal } from "./block-external-requests";
 
 async function chooseStation(page: Page, field: "出発駅を検索" | "目的地", station: string) {
   // 画面の操作が効くようになる前の入力は候補が出ないため、出るまで入れ直す
@@ -16,15 +10,7 @@ async function chooseStation(page: Page, field: "出発駅を検索" | "目的�
   }).toPass({ timeout: 20_000 });
 }
 
-test.beforeEach(async ({ context, baseURL }) => {
-  await context.route(
-    (url) => url.origin !== baseURL,
-    (route) =>
-      route.request().url().startsWith("https://challenges.cloudflare.com/turnstile/")
-        ? route.fulfill({ contentType: "text/javascript", body: TURNSTILE_SCRIPT })
-        : route.abort()
-  );
-});
+test.beforeEach(({ context, baseURL }) => blockExternal(context, baseURL));
 
 test("駅を選んで検索すると、号車、改札、出口の案内が出る", async ({ page }) => {
   await page.goto("/");

@@ -32,9 +32,9 @@ export default async function AdminFeedbackPage() {
             {feedback.map((f) => (
               <div
                 key={f.feedbackId}
-                className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-4"
+                className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-4 wrap-anywhere"
               >
-                <div className="mb-2 flex items-center justify-between">
+                <div className="mb-2 flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-[var(--accent)]">
                     {FEEDBACK_CATEGORY_LABEL[f.category]}
                   </span>
@@ -54,7 +54,7 @@ export default async function AdminFeedbackPage() {
                 {f.comment ? (
                   <p className="mt-2 text-xs text-[var(--foreground)]">{f.comment}</p>
                 ) : null}
-                <p className="mt-2 text-[11px] text-[var(--foreground-muted)]">
+                <p className="mt-2 text-[11px] break-all text-[var(--foreground-muted)]">
                   ルートID: {f.routeGuideId} ・ {formatDateTime(f.createdAt)}
                 </p>
               </div>

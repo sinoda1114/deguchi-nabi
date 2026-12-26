@@ -34,7 +34,7 @@ export function WalkingMinutesLine({
   if (estimatedDurationMinutes == null || walkingMinutes == null) return null;
   const totalMinutes = estimatedDurationMinutes + walkingMinutes;
   return (
-    <p className="mt-0.5 text-xs opacity-70">
+    <p className="mt-0.5 text-xs opacity-85">
       目的地到着まで目安約{totalMinutes}分(乗車約{estimatedDurationMinutes}分+
       {walkingOriginPhrase(originKind)}徒歩目安約{walkingMinutes}分)
     </p>

@@ -119,10 +119,14 @@ export function FeedbackForm({ routeGuideId }: FeedbackFormProps) {
       </div>
 
       <div>
-        <label className="mb-1 block text-xs font-bold text-[var(--foreground-muted)]">
+        <label
+          htmlFor="feedback-comment"
+          className="mb-1 block text-xs font-bold text-[var(--foreground-muted)]"
+        >
           コメント(任意)
         </label>
         <textarea
+          id="feedback-comment"
           value={comment}
           onChange={(e) => setComment(e.target.value)}
           rows={3}

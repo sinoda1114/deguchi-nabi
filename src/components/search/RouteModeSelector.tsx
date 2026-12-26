@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@heroui/react";
+import { buttonVariants } from "@heroui/react";
 import { ROUTE_MODE_LABEL, type RouteMode } from "@/lib/domain/route";
 import { SearchPictogram, type SearchPictogramType } from "./SearchPictogram";
 
@@ -30,14 +30,23 @@ export function RouteModeSelector({ value, onChange }: RouteModeSelectorProps) {
         {MODES.map((mode) => {
           const selected = value === mode;
           return (
-            <Button
+            <label
               key={mode}
-              variant={selected ? "primary" : "secondary"}
-              aria-pressed={selected}
-              onPress={() => onChange(mode)}
-              fullWidth
-              className="h-full min-w-0 flex-col items-center justify-start gap-0.5 py-2.5 text-center whitespace-normal"
+              className={buttonVariants({
+                variant: selected ? "primary" : "secondary",
+                fullWidth: true,
+                className:
+                  "relative h-full min-w-0 cursor-pointer flex-col items-center justify-start gap-0.5 py-2.5 text-center whitespace-normal has-focus-visible:ring-2 has-focus-visible:ring-[var(--accent)] has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-[var(--background)]",
+              })}
             >
+              <input
+                type="radio"
+                name="route-mode"
+                value={mode}
+                checked={selected}
+                onChange={() => onChange(mode)}
+                className="sr-only"
+              />
               <span className="flex h-7 w-7 items-center justify-center rounded-full bg-current/10">
                 <SearchPictogram type={MODE_ICON[mode]} className="h-4 w-4" />
               </span>
@@ -45,7 +54,7 @@ export function RouteModeSelector({ value, onChange }: RouteModeSelectorProps) {
               <span className="text-[11px] leading-tight font-normal opacity-80">
                 {MODE_DESCRIPTION[mode]}
               </span>
-            </Button>
+            </label>
           );
         })}
       </div>
