@@ -13,11 +13,17 @@ vi.mock("@/lib/store/turso-client", () => ({
   getTursoClient: () => ({ execute: executeMock }),
 }));
 
-const resolveAndSearchRouteMock = vi.fn();
-vi.mock("@/lib/services/route-search-orchestrator", () => ({
-  resolveAndSearchRoute: (...args: unknown[]) => resolveAndSearchRouteMock(...args),
-  resolveOriginDestination: vi.fn(),
-}));
+const findRailRoutesMock = vi.fn(async () => []);
+vi.mock("@/lib/integrations", async () => {
+  const { decodeHeartRailsStationId } = await import(
+    "@/lib/integrations/station-provider/heartrails"
+  );
+  return {
+    routeProvider: { onlyAiGenerated: true, findRailRoutes: () => findRailRoutesMock() },
+    stationProvider: { getStation: async (id: string) => decodeHeartRailsStationId(id) },
+    placeProvider: { getPlace: async () => null },
+  };
+});
 vi.mock("@/lib/auth/session", () => ({ getSessionUser: async () => null }));
 vi.mock("@/lib/store/history-repository", () => ({ addHistoryEntry: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn() }) }));
@@ -25,8 +31,10 @@ vi.mock("next/headers", () => ({
   headers: () => Promise.resolve(new Headers({ "x-forwarded-for": "203.0.113.1" })),
 }));
 
+import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { POST } from "@/app/api/routes/search/route";
 import RouteResultPage from "@/app/routes/result/page";
+import { RouteResultBody } from "@/components/result/RouteResultBody";
 import { issueResultPass } from "@/lib/turnstile/result-pass";
 
 const ORIGINAL_ENV = { ...process.env };
@@ -59,12 +67,28 @@ const PAGE_PARAMS = {
   mode: "easy",
 };
 
-describe("アプリ全体の日次上限は、入力の解釈と Turnstile を通った検索だけが使う", () => {
+function findResultBody(node: ReactNode): ReactElement<Parameters<typeof RouteResultBody>[0]> | null {
+  if (Array.isArray(node)) {
+    return node.map(findResultBody).find((found) => found !== null) ?? null;
+  }
+  if (!isValidElement<{ children?: ReactNode }>(node)) return null;
+  if (node.type === RouteResultBody) {
+    return node as unknown as ReactElement<Parameters<typeof RouteResultBody>[0]>;
+  }
+  return findResultBody(node.props.children);
+}
+
+async function openResultPage(params: Record<string, string>) {
+  const page = await RouteResultPage({ searchParams: Promise.resolve(params) });
+  const body = findResultBody(page);
+  if (body) await RouteResultBody(body.props);
+}
+
+describe("アプリ全体の日次上限は、AI の検索を始める検索だけが使う", () => {
   beforeEach(() => {
     counters.clear();
     executeMock.mockClear();
-    resolveAndSearchRouteMock.mockReset();
-    resolveAndSearchRouteMock.mockResolvedValue({ ok: false, status: 422, error: "x" });
+    findRailRoutesMock.mockClear();
     process.env.VERCEL_ENV = "production";
     process.env.TURSO_DATABASE_URL = "libsql://test-db";
     process.env.TURSO_AUTH_TOKEN = "test-token";
@@ -112,6 +136,46 @@ describe("アプリ全体の日次上限は、入力の解釈と Turnstile を�
     expect(counters.get(GLOBAL_BUCKET)).toBe(1);
   });
 
+  test.each([
+    ["最寄り駅が未登録", { origin: { type: "home_station" } }, 400],
+    ["目的地が見つからない", { destination: { type: "place", placeId: "missing" } }, 404],
+  ])("API: AI を使わずに終わる検索(%s)は全体上限を使わない", async (_name, override, status) => {
+    useSiteverifySecret("1x0000000000000000000000000000000AA");
+
+    expect((await POST(apiRequest({ ...API_BODY, ...override }))).status).toBe(status);
+
+    expect(counters.get(GLOBAL_BUCKET)).toBeUndefined();
+  });
+
+  test("API: 全体上限を超えたら 429 と待ち時間を返し、AI の検索を始めない", async () => {
+    useSiteverifySecret("1x0000000000000000000000000000000AA");
+    counters.set(GLOBAL_BUCKET, 200);
+
+    const res = await POST(apiRequest(API_BODY));
+
+    expect(res.status).toBe(429);
+    expect(Number(res.headers.get("Retry-After"))).toBeGreaterThan(0);
+    expect(findRailRoutesMock).not.toHaveBeenCalled();
+  });
+
+  test("結果ページ: AI を使わずに終わる検索は全体上限を使わず、超えた後は AI の検索を始めない", async () => {
+    useSiteverifySecret("1x0000000000000000000000000000000AA");
+    const destination = { type: "station", stationId: YOKOHAMA } as const;
+
+    const homePass = issueResultPass({ origin: { type: "home_station" }, destination, mode: "easy" });
+    await openResultPage({ ...PAGE_PARAMS, originType: "home_station", pass: homePass! });
+    expect(counters.get(GLOBAL_BUCKET)).toBeUndefined();
+
+    counters.set(GLOBAL_BUCKET, 200);
+    const pass = issueResultPass({
+      origin: { type: "station", stationId: NISHIYA },
+      destination,
+      mode: "easy",
+    });
+    await openResultPage({ ...PAGE_PARAMS, pass: pass! });
+    expect(findRailRoutesMock).not.toHaveBeenCalled();
+  });
+
   test("結果ページ: 不正な入力・パス無し・偽のパス・使用済みのパスは全体上限を使わない", async () => {
     useSiteverifySecret("1x0000000000000000000000000000000AA");
     const pass = issueResultPass({
@@ -120,17 +184,15 @@ describe("アプリ全体の日次上限は、入力の解釈と Turnstile を�
       mode: "easy",
     });
 
-    await RouteResultPage({
-      searchParams: Promise.resolve({ ...PAGE_PARAMS, destinationId: TOO_LONG_STATION }),
-    });
-    await RouteResultPage({ searchParams: Promise.resolve(PAGE_PARAMS) });
-    await RouteResultPage({ searchParams: Promise.resolve({ ...PAGE_PARAMS, pass: "forged.pass" }) });
+    await openResultPage({ ...PAGE_PARAMS, destinationId: TOO_LONG_STATION });
+    await openResultPage(PAGE_PARAMS);
+    await openResultPage({ ...PAGE_PARAMS, pass: "forged.pass" });
     expect(counters.get(GLOBAL_BUCKET)).toBeUndefined();
 
-    await RouteResultPage({ searchParams: Promise.resolve({ ...PAGE_PARAMS, pass: pass! }) });
+    await openResultPage({ ...PAGE_PARAMS, pass: pass! });
     expect(counters.get(GLOBAL_BUCKET)).toBe(1);
 
-    await RouteResultPage({ searchParams: Promise.resolve({ ...PAGE_PARAMS, pass: pass! }) });
+    await openResultPage({ ...PAGE_PARAMS, pass: pass! });
     expect(counters.get(GLOBAL_BUCKET)).toBe(1);
   });
 });

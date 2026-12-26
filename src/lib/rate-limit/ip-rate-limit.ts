@@ -138,7 +138,9 @@ interface LimitRule {
 const ROUTES_SEARCH_LIMITS: readonly LimitRule[] = [
   { scope: "routes-search", limit: 10, windowSeconds: 60, perIp: true },
   { scope: "routes-search-daily", limit: 60, windowSeconds: 86400, perIp: true },
-  // アプリ全体の日次上限。IP を変えながらの濫用でも Gemini 課金がこの回数で止まる。
+];
+// アプリ全体で AI の検索を始められる1日の回数。IP を変えながらの濫用でもここで止まる。
+const AI_SEARCH_LIMITS: readonly LimitRule[] = [
   { scope: "routes-search-global-daily", limit: 200, windowSeconds: 86400, perIp: false },
 ];
 
@@ -164,11 +166,10 @@ const REGISTER_LIMITS: readonly LimitRule[] = [
 
 /**
  * /api/routes/search と経路結果RSC(routes/result/page.tsx)で共有するポリシー:
- * IP ごとの分間上限(バースト対策)・日次上限(累積対策)と、アプリ全体の日次上限を
- * 順に数え、最初に引っかかった結果を返す(以降のカウンタは増やさない)。
+ * IP ごとの分間上限(バースト対策)・日次上限(累積対策)を順に数え、最初に
+ * 引っかかった結果を返す(以降のカウンタは増やさない)。
  *
  * 呼び出し側は入力の解釈と Turnstile(結果ページでは結果パス)を通った後にだけ呼ぶこと。
- * 不正な入力や未確認のリクエストでアプリ全体の上限を使い切られないようにするため。
  *
  * 正直な限界: fixed-window方式のため、日次ウィンドウの境界(UTC日付変更)
  * 直前と直後で上限の2倍まで通りうる。「暦日ごとに N 回まで」は保証されるが、
@@ -177,6 +178,14 @@ const REGISTER_LIMITS: readonly LimitRule[] = [
  */
 export function checkRoutesSearchRateLimit(ip: string): Promise<RateLimitResult> {
   return checkLimits(ROUTES_SEARCH_LIMITS, ip);
+}
+
+/**
+ * アプリ全体の AI 検索の日次上限。出発地と目的地が決まり、AI の検索を始める直前に数える。
+ * AI を使わずに終わる検索で、全員分の上限を使い切られないようにするため。
+ */
+export function checkAiSearchQuota(): Promise<RateLimitResult> {
+  return checkLimits(AI_SEARCH_LIMITS, "all");
 }
 
 /** /api/places/search のポリシー。数え方と日次の境界の限界は checkRoutesSearchRateLimit と同じ。 */

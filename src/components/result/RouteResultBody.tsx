@@ -17,6 +17,11 @@ import { buildReturnRouteUrl } from "@/lib/services/return-route-link";
 import type { AccessibilityCondition, RouteMode } from "@/lib/domain/route";
 import { routeProvider, stationProvider, placeProvider } from "@/lib/integrations";
 import { runWithSearchDeadline } from "@/lib/integrations/ai/search-deadline";
+import {
+  checkAiSearchQuota,
+  RATE_LIMITED_MESSAGE,
+  SEARCH_UNAVAILABLE_MESSAGE,
+} from "@/lib/rate-limit/ip-rate-limit";
 import { ResultErrorMessage } from "@/components/result/ResultErrorMessage";
 import { RouteOverviewCard } from "@/components/result/RouteOverviewCard";
 import { RouteOverviewContent } from "@/components/result/RouteOverviewContent";
@@ -77,6 +82,15 @@ export async function RouteResultBody({
   if (!resolved.ok) {
     // 駅・施設のID自体が解決できないケース(確定的な失敗)。再試行しても結果は変わらない。
     return <ResultErrorMessage message={resolved.error} />;
+  }
+
+  const quota = await checkAiSearchQuota();
+  if (quota.kind !== "allowed") {
+    return (
+      <ResultErrorMessage
+        message={quota.kind === "limited" ? RATE_LIMITED_MESSAGE : SEARCH_UNAVAILABLE_MESSAGE}
+      />
+    );
   }
 
   const searchInput = {
