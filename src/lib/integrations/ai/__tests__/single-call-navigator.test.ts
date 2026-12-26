@@ -256,6 +256,7 @@ describe("generateSingleCallNavigatorGuide", () => {
   describe("乗換駅", () => {
     const TRANSFER_TEXT =
       "相鉄本線で横浜へ行き、横浜駅で東急東横線に乗り換える。東急東横線は8号車が改札に近い。";
+    const at = (name: string) => ({ alightStation: name, boardStation: name });
     const raw = (overrides: object) => ({
       lines: ["相鉄本線", "東急東横線"],
       transferCount: 1,
@@ -272,16 +273,28 @@ describe("generateSingleCallNavigatorGuide", () => {
 
     test("本文と全角半角の書き方が違うだけの乗換駅は落とさない", async () => {
       expect(
-        await transferStationsOf({ transferStations: ["YRP野比"] }, "ＹＲＰ野比駅で乗り換える。")
+        await transferStationsOf({ transferStations: [at("YRP野比")] }, "ＹＲＰ野比駅で乗り換える。")
       ).toEqual(["YRP野比駅"]);
       expect(
-        await transferStationsOf({ transferStations: ["ＹＲＰ野比"] }, "ＹＲＰ野比駅で乗り換える。")
+        await transferStationsOf({ transferStations: [at("ＹＲＰ野比")] }, "ＹＲＰ野比駅で乗り換える。")
       ).toEqual(["YRP野比駅"]);
     });
 
+    test("別の駅名の一部として出てくるだけの駅は採らない", async () => {
+      expect(
+        await transferStationsOf({ transferStations: [at("横浜")] }, "新横浜駅で乗り換える。")
+      ).toBeNull();
+      expect(
+        await transferStationsOf(
+          { transferStations: [at("横浜")] },
+          "新横浜駅は通らず、横浜駅で乗り換える。"
+        )
+      ).toEqual(["横浜駅"]);
+    });
+
     test("本文にある乗換駅を駅名に揃えて返す", async () => {
-      expect(await transferStationsOf({ transferStations: ["横浜"] })).toEqual(["横浜駅"]);
-      expect(await transferStationsOf({ transferStations: ["横浜駅"] })).toEqual(["横浜駅"]);
+      expect(await transferStationsOf({ transferStations: [at("横浜")] })).toEqual(["横浜駅"]);
+      expect(await transferStationsOf({ transferStations: [at("横浜駅")] })).toEqual(["横浜駅"]);
     });
 
     test("乗換が無ければ空配列を返す", async () => {
@@ -290,11 +303,12 @@ describe("generateSingleCallNavigatorGuide", () => {
 
     test.each([
       ["乗換駅が無い", {}],
-      ["本文に無い駅", { transferStations: ["武蔵小杉"] }],
-      ["乗換回数と数が合わない", { transferStations: ["横浜"], transferCount: 2 }],
-      ["路線の数が合わない", { transferStations: ["横浜"], lines: ["相鉄本線"] }],
-      ["出発駅と同じ", { transferStations: ["西谷"] }],
-      ["文字列でない", { transferStations: [1] }],
+      ["本文に無い駅", { transferStations: [at("武蔵小杉")] }],
+      ["乗換回数と数が合わない", { transferStations: [at("横浜")], transferCount: 2 }],
+      ["路線の数が合わない", { transferStations: [at("横浜")], lines: ["相鉄本線"] }],
+      ["出発駅と同じ", { transferStations: [at("西谷")] }],
+      ["別の駅へ歩いて乗り換える", { transferStations: [{ alightStation: "横浜", boardStation: "西谷" }] }],
+      ["形が違う", { transferStations: [1] }],
     ])("%s ときは未確認(null)にする", async (_label, overrides) => {
       expect(await transferStationsOf(overrides)).toBeNull();
     });
@@ -1127,6 +1141,43 @@ describe("selectFinalGuide", () => {
     const first = createGuide(["相鉄本線"], 0, null, "unavailable");
     const second = createGuide(["東急東横線"], 0, null, "confirmed");
     expect(await selectFinalGuide(first, second)).toBe(first);
+  });
+
+  describe("乗換駅", () => {
+    const boarding = {
+      carNumber: 3,
+      doorPosition: "前方",
+      reason: "階段に近い",
+      confidenceLevel: "medium" as const,
+    };
+    const via = (
+      stations: string[] | null,
+      facilityState: "unavailable" | "confirmed"
+    ): SingleCallNavigatorGuide => ({
+      ...createGuide(["相鉄本線", "東急東横線"], 1, "3", facilityState),
+      transferStationNames: stations,
+      boarding,
+    });
+
+    test("乗換駅が違えば別の経路とみなし、1回目を維持する", async () => {
+      const first = via(["横浜駅"], "unavailable");
+      expect(await selectFinalGuide(first, via(["日吉駅"], "confirmed"))).toBe(first);
+    });
+
+    test("乗換駅が同じなら2回目の号車も使う", async () => {
+      const result = await selectFinalGuide(
+        via(["横浜駅"], "unavailable"),
+        via(["横浜駅"], "confirmed")
+      );
+      expect(result?.facility.state).toBe("confirmed");
+      expect(result?.boarding).toEqual(boarding);
+    });
+
+    test("2回目の乗換駅が不明なら、改札だけ使い号車は使わない", async () => {
+      const result = await selectFinalGuide(via(["横浜駅"], "unavailable"), via(null, "confirmed"));
+      expect(result?.facility.state).toBe("confirmed");
+      expect(result?.boarding).toBeNull();
+    });
   });
 
   test("経路一致 & 改善（unavailable→confirmed）なら2回目のfacilityを採用", async () => {

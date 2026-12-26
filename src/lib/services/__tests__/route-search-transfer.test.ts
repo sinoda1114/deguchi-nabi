@@ -30,7 +30,7 @@ const SEARCH_TEXT =
 const EXTRACTION = {
   lines: ["相鉄本線", "東急東横線"],
   transferCount: 1,
-  transferStations: ["横浜"],
+  transferStations: [{ alightStation: "横浜", boardStation: "横浜" }],
   estimatedMinutes: 50,
   boardingCarNumber: 8,
   boardingDoorPosition: "後方",

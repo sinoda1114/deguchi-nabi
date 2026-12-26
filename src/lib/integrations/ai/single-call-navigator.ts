@@ -172,8 +172,15 @@ const EXTRACTION_SCHEMA = {
     transferCount: { type: "integer" },
     transferStations: {
       type: "array",
-      items: { type: "string" },
-      description: "乗換駅名を乗車順に並べた配列。件数は transferCount と同じ。乗換が無い・駅名が不明なら空配列。",
+      items: {
+        type: "object",
+        properties: {
+          alightStation: { type: "string", description: "前の列車を降りる駅名" },
+          boardStation: { type: "string", description: "次の列車に乗る駅名" },
+        },
+        required: ["alightStation", "boardStation"],
+      },
+      description: "乗換を乗車順に並べた配列。件数は transferCount と同じ。乗換が無い・駅名が不明なら空配列。",
     },
     estimatedMinutes: { type: "integer" },
     arrivalPlatformNumber: {
@@ -200,7 +207,7 @@ const EXTRACTION_SCHEMA = {
 const EXTRACTION_INSTRUCTION = `以下の文章から、経路案内情報をJSON形式で抽出してください。
 - lines: 利用路線名を乗車順の配列で抽出してください。
 - transferCount・estimatedMinutes: 整数で抽出してください。
-- transferStations: 乗換駅名を乗車順の配列で抽出してください。本文に明記されている駅名のみを使い、すべての乗換駅が分からない場合は空配列にしてください。
+- transferStations: 乗換ごとに、前の列車を降りる駅名(alightStation)と次の列車に乗る駅名(boardStation)を乗車順の配列で抽出してください。同じ駅で乗り換えるときは両方に同じ駅名を入れ、別の駅へ歩いて乗り換えるときはそれぞれの駅名を入れてください。本文に明記されている駅名のみを使い、すべての乗換駅が分からない場合は空配列にしてください。
 - arrivalPlatformNumber: 到着番線が文中で確認できる場合のみ含めてください(不明なら省略)。
 - boardingCarNumber/boardingDoorPosition/boardingReason/boardingConfidence: 到着駅に着く最後の列車の号車位置が断定されている場合のみ含めてください。途中の列車の号車しか書かれていない場合は含めないでください。文中で「未確認」「降車後は案内表示に従ってください」のように断定を避けている場合は、これらのフィールドを一切含めないでください。
 - facilityCandidates: 改札・出口の組を配列で抽出してください。単一の組に断定できる場合は要素1件、2〜3択に絞り込める場合は複数要素を列挙してください(例:「AまたはB」という記述は2要素)。gateName/exitNameは本文中に逐語で明記されている名称のみを使ってください(言い換え・要約・正規化はしないでください)。1つの要素のgateNameとexitNameは、本文中で同じ選択肢として一緒に説明されている組み合わせのみにしてください(別々の文脈で言及された改札名と出口名を推測で組み合わせないでください)。改札・出口のどちらも本文中で確認できない組は含めないでください。断定・候補のいずれも無い場合はこの配列を空にしてください。reasonにはその組を選んだ理由が本文にあれば1行程度で含めてください。
@@ -323,6 +330,24 @@ function extractArrivalPlatformNumber(value: unknown): string | null {
   return trimmed;
 }
 
+/** 降りる駅と次に乗る駅が同じ乗換だけを返す。別の駅へ歩く乗換は1つの駅で表せないので null。 */
+function sameStationTransferKey(value: unknown): string | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { alightStation, boardStation } = value as { alightStation?: unknown; boardStation?: unknown };
+  if (!isNonEmptyBoundedText(alightStation, MAX_FACILITY_NAME_LENGTH)) return null;
+  if (!isNonEmptyBoundedText(boardStation, MAX_FACILITY_NAME_LENGTH)) return null;
+  const key = normalizeStationName(alightStation);
+  return key.length > 0 && key === normalizeStationName(boardStation) ? key : null;
+}
+
+/** 「新横浜」の一部でしかない「横浜」のように、別の駅名の一部だけが合うものは数えない。 */
+const OTHER_STATION_PREFIX = /(?:[新東西南北]|西武|京急|京成|武蔵)$/;
+
+function isStationNameInText(key: string, searchText: string): boolean {
+  const pieces = searchText.normalize("NFKC").split(key);
+  return pieces.slice(0, -1).some((before) => !OTHER_STATION_PREFIX.test(before));
+}
+
 function extractTransferStationNames(
   raw: RawExtraction,
   searchText: string,
@@ -335,9 +360,8 @@ function extractTransferStationNames(
 
   const names: string[] = [];
   for (const value of raw.transferStations) {
-    if (!isNonEmptyBoundedText(value, MAX_FACILITY_NAME_LENGTH)) return null;
-    const key = normalizeStationName(value);
-    if (!isVerbatimInSearchText(key, searchText.normalize("NFKC"))) return null;
+    const key = sameStationTransferKey(value);
+    if (key === null || !isStationNameInText(key, searchText)) return null;
     if (route.endpoints.some((s) => normalizeStationName(s.stationName) === key)) return null;
     names.push(`${key}駅`);
   }
@@ -667,11 +691,20 @@ export async function selectFinalGuide(
   }
   
   // 経路一致 & 改善 → 1回目の経路 + 2回目の改札・出口・乗車位置
+  // 号車は乗る駅が同じと分かるときだけ引き継ぐ。
   return {
     ...first,
     facility: second.facility,
-    boarding: second.boarding,
+    boarding: compareTransferStations(first, second) === "same" ? second.boarding : null,
   };
+}
+
+function compareTransferStations(
+  a: SingleCallNavigatorGuide,
+  b: SingleCallNavigatorGuide
+): "same" | "different" | "unknown" {
+  if (a.transferStationNames === null || b.transferStationNames === null) return "unknown";
+  return a.transferStationNames.join() === b.transferStationNames.join() ? "same" : "different";
 }
 
 /**
@@ -720,6 +753,8 @@ export async function isRouteConsistent(
   a: SingleCallNavigatorGuide,
   b: SingleCallNavigatorGuide
 ): Promise<boolean> {
+  if (compareTransferStations(a, b) === "different") return false;
+
   // まずルールベース判定
   const ruleBasedResult = isRouteConsistentRuleBased(a, b);
   
