@@ -150,6 +150,11 @@ export function isArrivalLineInGroup(line: string | null, group: ArrivalLineGrou
   return matched.length === 1 && matched[0] === group;
 }
 
+export function isConfirmedGateForLine(gateFacilityId: string, arrivalLine: string | null): boolean {
+  const lineGroup = confirmedGateLineGroup(gateFacilityId);
+  return lineGroup !== null && isArrivalLineInGroup(arrivalLine, lineGroup);
+}
+
 export function normalizeStationName(name: string): string {
   const trimmed = name.normalize("NFKC").trim();
   return trimmed.endsWith("駅") ? trimmed.slice(0, -1) : trimmed;

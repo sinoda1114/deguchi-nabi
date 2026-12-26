@@ -6,7 +6,7 @@ import type { Coordinates, Station, StationFacility } from "@/lib/domain/station
 import {
   catalogStationNameFrom,
   confirmedGateLineGroup,
-  isArrivalLineInGroup,
+  isConfirmedGateForLine,
   lookupCatalogStation,
   type ArrivalLineGroup,
 } from "@/lib/data/station-facility-catalog";
@@ -115,8 +115,7 @@ export function resolveFacilityFromCatalog(input: CatalogResolveInput): CatalogR
 
   const gate = linkedGateForExit(facilities, exit);
   if (gate) {
-    const lineGroup = confirmedGateLineGroup(gate.facilityId);
-    if (!lineGroup || !isArrivalLineInGroup(input.arrivalLine, lineGroup)) {
+    if (!isConfirmedGateForLine(gate.facilityId, input.arrivalLine)) {
       return {
         recommendation: unavailable("収録改札が到着路線の改札だと確認できませんでした"),
         facilities,

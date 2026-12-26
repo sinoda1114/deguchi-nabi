@@ -25,12 +25,13 @@ let caseNumber = 0;
 /** 指定した路線で渋谷に着く検索をする。AI は改札と出口を答えない。 */
 async function arriveAtShibuya(
   line: string | string[],
-  destinationCoordinates: { lat: number; lng: number }
+  destinationCoordinates: { lat: number; lng: number },
+  aiGateName?: string
 ) {
   const lines = [line].flat();
   searchAndGenerate.mockImplementation(async (_key: string, prompt: string) =>
     prompt.includes("乗換えナビゲーター")
-      ? { data: { lines, transferCount: lines.length - 1, estimatedMinutes: 20 }, searchText: `${lines.join("、")}で渋谷。` }
+      ? { data: { lines, transferCount: lines.length - 1, estimatedMinutes: 20, facilityCandidates: aiGateName ? [{ gateName: aiGateName, confidence: "medium" }] : [] }, searchText: `${lines.join("、")}で渋谷。${aiGateName ?? ""}` }
       : null
   );
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ elements: [] })));
@@ -111,5 +112,12 @@ describe("渋谷の収録改札は、到着路線の改札のときだけ案内�
     expect(
       await arriveAtShibuya(["JR東海道本線", "東急東横線"], UECHABE_DOGENZAKA.coordinates)
     ).toEqual({ gate: "道玄坂改札", exit: "A1出口" });
+  });
+
+  test("路線が合わない収録出口を、AI が答えた同じ名前の改札とも組にしない", async () => {
+    expect(await arriveAtShibuya("東急東横線", HACHIKO_FRONT, "ハチ公改札")).toEqual({
+      gate: "ハチ公改札",
+      exit: null,
+    });
   });
 });

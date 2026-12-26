@@ -2,6 +2,7 @@ import type { FacilityRecommendation, NamedFacility } from "@/lib/domain/facilit
 import type { Coordinates, StationFacility } from "@/lib/domain/station";
 import { haversineMeters } from "@/lib/geo/haversine";
 import { linkedGateForExit, resolveExitRecommendation } from "@/lib/services/facility-coordinate-selection";
+import { isConfirmedGateForLine } from "@/lib/data/station-facility-catalog";
 import { pairByConnectedName } from "@/lib/services/gate-exit-connection";
 
 /** 到着駅中心からこれより遠い地図出口は当該駅の出口として扱わない(隣駅入口の混入防止)。 */
@@ -41,7 +42,8 @@ export function pairConfirmedGateWithMapExit(
   gate: NamedFacility,
   facilities: readonly StationFacility[],
   destinationCoordinates: Coordinates,
-  stationCenter: Coordinates
+  stationCenter: Coordinates,
+  arrivalLine: string | null
 ): FacilityRecommendation | null {
   const scoped = filterFacilitiesNearStationCenter(facilities, stationCenter);
   const exitRec = resolveExitRecommendation(scoped, destinationCoordinates, stationCenter);
@@ -50,11 +52,14 @@ export function pairConfirmedGateWithMapExit(
   const provenance = exitRec.exit.provenance ?? "ai_inferred";
   if (provenance !== "map_estimate" && provenance !== "surveyed") return null;
 
+  const linkedGate = linkedGateForExit(scoped, exitRec.exit);
+  if (linkedGate && !isConfirmedGateForLine(linkedGate.facilityId, arrivalLine)) return null;
+
   return pairByConnectedName({
     gate,
     exit: toNamed(exitRec.exit),
     expectedName: gate.name,
-    connectedName: linkedGateForExit(scoped, exitRec.exit)?.name ?? null,
+    connectedName: linkedGate?.name ?? null,
     reason: "改札は案内確定、出口は公的地図データで目的地方角と一致",
   });
 }

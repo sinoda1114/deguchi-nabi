@@ -18,6 +18,7 @@ import {
 const BASE_INPUT = {
   stationName: "栄駅",
   stationCoordinates: { lat: 35.17, lng: 136.908 },
+  arrivalLine: "名城線",
   destinationHint: "焼肉ワガママ気まま",
   destinationCoordinates: { lat: 35.169, lng: 136.907 },
   geminiApiKey: "test-key",

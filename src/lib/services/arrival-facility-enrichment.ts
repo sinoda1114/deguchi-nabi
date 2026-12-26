@@ -18,6 +18,7 @@ export interface FacilityEnrichmentInput {
   geminiApiKey: string;
   stationName: string;
   stationCoordinates: Coordinates | null;
+  arrivalLine: string | null;
   destinationHint: string | null;
   destinationCoordinates: Coordinates | null;
 }
@@ -27,6 +28,7 @@ function splitGenInput(input: FacilityEnrichmentInput) {
     apiKey: input.geminiApiKey,
     stationName: input.stationName,
     stationCoordinates: input.stationCoordinates,
+    arrivalLine: input.arrivalLine,
     destinationHint: input.destinationHint,
   };
 }
