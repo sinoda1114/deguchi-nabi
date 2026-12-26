@@ -16,6 +16,7 @@ import { addHistoryEntry } from "@/lib/store/history-repository";
 import { buildReturnRouteUrl } from "@/lib/services/station-route-link";
 import type { AccessibilityCondition, RouteMode } from "@/lib/domain/route";
 import { routeProvider, stationProvider, placeProvider } from "@/lib/integrations";
+import { isSameStationRailRoute } from "@/lib/integrations/route-provider/same-station-route";
 import { runWithSearchDeadline } from "@/lib/integrations/ai/search-deadline";
 import {
   checkAiSearchQuota,
@@ -158,11 +159,15 @@ export async function RouteResultBody({
     }
   }
 
+  // 保存と履歴には駅しか残らない。最寄り駅が出発駅と同じ施設は、開き直しても同じ駅どうしの
+  // 検索になって断られるので残さない。
+  const canReopen = !isSameStationRailRoute(resolved.originStationId, resolved.destinationStationId);
+
   // 履歴保存は「案内として成立した経路」だけを対象にする(/api/routes/search の
   // resolveAndSearchRoute と同じ不変条件)。easy/fastest モードは
   // buildTransferAndExitSegments が ok:false を返すことがないため、facilities の
   // 解決を待たずにここで保存してよい(ストリーミング表示を妨げない)。
-  if (user) {
+  if (user && canReopen) {
     try {
       await addHistoryEntry({
         userId: user.userId,
@@ -208,7 +213,7 @@ export async function RouteResultBody({
         destinationName={candidate.destinationName}
         originStationId={resolved.originStationId}
         destinationStationId={resolved.destinationStationId}
-        canSave={Boolean(user)}
+        canSave={Boolean(user) && canReopen}
         estimatedDurationMinutes={candidate.estimatedDurationMinutes}
         walkingLineNode={
           <Suspense
@@ -293,12 +298,14 @@ export async function RouteResultBody({
         この案内の情報が違う場合はこちら
       </Link>
 
-      <Link
-        href={buildReturnRouteUrl(resolved.originStationId, resolved.destinationStationId, mode)}
-        className="rounded-[var(--radius-card)] border border-[var(--border)] py-3 text-center text-sm font-bold text-[var(--foreground-muted)] hover:border-[var(--accent)] hover:text-[var(--foreground)]"
-      >
-        帰りのルートを見る
-      </Link>
+      {canReopen ? (
+        <Link
+          href={buildReturnRouteUrl(resolved.originStationId, resolved.destinationStationId, mode)}
+          className="rounded-[var(--radius-card)] border border-[var(--border)] py-3 text-center text-sm font-bold text-[var(--foreground-muted)] hover:border-[var(--accent)] hover:text-[var(--foreground)]"
+        >
+          帰りのルートを見る
+        </Link>
+      ) : null}
     </main>
   );
 }

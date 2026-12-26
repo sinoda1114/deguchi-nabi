@@ -1,4 +1,4 @@
-import { isVerbatimInSearchText } from "@/lib/domain/facility-recommendation";
+import { isGenericFacilityName, isVerbatimInSearchText } from "@/lib/domain/facility-recommendation";
 import type { NamedFacility } from "@/lib/domain/facility-recommendation";
 import type { Coordinates } from "@/lib/domain/station";
 import { isSameFacilityName } from "@/lib/services/gate-exit-connection";
@@ -35,6 +35,7 @@ function toNamed(name: unknown, confidence: unknown, searchText: string): NamedF
   if (typeof name !== "string") return null;
   const trimmed = name.trim();
   if (trimmed.length === 0 || trimmed.length > 100) return null;
+  if (isGenericFacilityName(trimmed)) return null;
   if (!isVerbatimInSearchText(trimmed, searchText)) return null;
   const level =
     confidence === "high" || confidence === "medium" || confidence === "low" ? confidence : "low";

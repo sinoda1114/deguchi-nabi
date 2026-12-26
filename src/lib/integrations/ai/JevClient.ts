@@ -40,8 +40,8 @@ export interface JevFacilityCompletenessDecision {
 
 /** JEV 候補選択判定結果（Phase 2-B） */
 export interface JevCandidateSelectionDecision {
-  /** 選択された候補のindex（0-based） */
-  selectedIndex: number;
+  /** 選択された候補のindex（0-based）。最高点が並んだら null */
+  selectedIndex: number | null;
   /** 選択理由（デバッグ用） */
   reason?: string;
 }
@@ -474,7 +474,11 @@ export async function selectBestFacilityPair(
       }
 
       // 最も高いスコアの候補を選択
-      const selectedIndex = scores.indexOf(Math.max(...scores));
+      const best = Math.max(...scores);
+      const selectedIndex = scores.indexOf(best);
+      if (selectedIndex !== scores.lastIndexOf(best)) {
+        return { selectedIndex: null, reason: `JEV判定: 最高点が同じため選択しない（${best.toFixed(2)}）` };
+      }
 
       return {
         selectedIndex,

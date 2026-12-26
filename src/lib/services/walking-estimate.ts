@@ -19,6 +19,9 @@ export const WALKING_METERS_PER_MINUTE = 80;
  */
 export const WALKING_DETOUR_FACTOR = 1.3;
 
+/** これを超える徒歩は、最寄り駅が目的地から離れすぎていて案内にならない。 */
+const MAX_WALKING_MINUTES = 120;
+
 /**
  * 徒歩起点の種別。案内が確定した出口/改札に座標があるときはそちらを使い、
  * 無ければ到着駅の代表座標に落とす。都市名・駅名での分岐は持たない。
@@ -53,12 +56,13 @@ export function approximateWalkingDistanceMeters(
 }
 
 /**
- * 直線距離(近似値)から徒歩分数を概算する。距離がnull、または0以下の
- * 場合はnullを返す。道なり係数を掛けてから分速で割り、端数は切り上げる。
+ * 直線距離(近似値)から徒歩分数を概算する。距離がnull、0以下、または
+ * 歩ける距離でない場合はnullを返す。道なり係数を掛けてから分速で割り、端数は切り上げる。
  */
 export function estimateWalkingMinutes(distanceMeters: number | null): number | null {
   if (distanceMeters === null || distanceMeters <= 0) return null;
-  return Math.ceil((distanceMeters * WALKING_DETOUR_FACTOR) / WALKING_METERS_PER_MINUTE);
+  const minutes = Math.ceil((distanceMeters * WALKING_DETOUR_FACTOR) / WALKING_METERS_PER_MINUTE);
+  return minutes <= MAX_WALKING_MINUTES ? minutes : null;
 }
 
 function namedFacilityCoordinates(

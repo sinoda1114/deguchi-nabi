@@ -4,6 +4,7 @@ import type { User } from "@/lib/domain/user";
 import type { PlaceProviderPort } from "@/lib/integrations/place-provider/PlaceProviderPort";
 import type { StationProviderPort } from "@/lib/integrations/station-provider/StationProviderPort";
 import { lookupUnavailableOrThrow } from "@/lib/integrations/lookup-unavailable-error";
+import { isSameStationRailRoute } from "@/lib/integrations/route-provider/same-station-route";
 import { routeProvider, stationProvider, placeProvider } from "@/lib/integrations";
 import {
   checkAiSearchQuota,
@@ -11,6 +12,8 @@ import {
   SEARCH_UNAVAILABLE_MESSAGE,
 } from "@/lib/rate-limit/ip-rate-limit";
 import { searchRouteGuide, type Coordinates } from "./route-search";
+
+const SAME_STATION_MESSAGE = "出発地と目的地が同じ駅です。別の駅か、行きたい施設を選んでください。";
 
 export type OriginRequest =
   | { type: "home_station" }
@@ -80,6 +83,9 @@ export async function resolveOriginDestination(
     const station = await deps.stationProvider.getStation(stationId);
     if (!station) {
       return { ok: false, status: 404, error: "目的地の駅が見つかりません" };
+    }
+    if (isSameStationRailRoute(originStationId, stationId, originStation, station)) {
+      return { ok: false, status: 400, error: SAME_STATION_MESSAGE };
     }
     destinationStationId = stationId;
     destinationLabel = station.stationName;

@@ -197,6 +197,31 @@ describe("resolveOriginDestination", () => {
     expect(result.status).toBe(400);
   });
 
+  test("出発地と目的地が同じ駅なら、AI を呼ぶ前に断る", async () => {
+    const result = await resolveOriginDestination(
+      {
+        origin: { type: "station", stationId: "origin" },
+        destination: { type: "station", stationId: "origin" },
+      },
+      null,
+      { stationProvider: buildStationProvider(), placeProvider: buildPlaceProvider(PLACE) }
+    );
+    expect(result).toMatchObject({ ok: false, status: 400 });
+    expect(result.ok ? "" : result.error).toContain("同じ駅");
+  });
+
+  test("最寄り駅が出発駅と同じ施設は、出口の案内が要るので断らない", async () => {
+    const result = await resolveOriginDestination(
+      {
+        origin: { type: "station", stationId: "destination" },
+        destination: { type: "place", placeId: "place_1" },
+      },
+      null,
+      { stationProvider: buildStationProvider(), placeProvider: buildPlaceProvider(PLACE) }
+    );
+    expect(result.ok).toBe(true);
+  });
+
   test("station 指定同士で正常に origin/destination を解決する", async () => {
     const deps: OriginDestinationDeps = {
       stationProvider: buildStationProvider(),

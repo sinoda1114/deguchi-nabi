@@ -37,6 +37,24 @@ describe("callGemini のタイムアウト設定", () => {
     expect(timeoutSpy.mock.calls[0][0]).toBeLessThanOrEqual(15000);
   });
 
+  test("分割して届いた回答を、思考の部分を除いてつなげる", async () => {
+    global.fetch = vi.fn().mockResolvedValue(
+      jsonResponse({
+        candidates: [
+          {
+            content: {
+              parts: [{ text: "考え中", thought: true }, { text: '{"exit":' }, { text: '"南口"}' }],
+            },
+          },
+        ],
+      })
+    ) as unknown as typeof fetch;
+
+    expect(await generateStructuredContent("key", "prompt", {}, "gemini-3.8-flash", 1024)).toEqual({
+      exit: "南口",
+    });
+  });
+
   test("Search Grounding(検索フェーズ→抽出フェーズ)は検索フェーズのみ長いタイムアウトを使う", async () => {
     const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
     const fetchMock = vi

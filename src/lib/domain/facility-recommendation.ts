@@ -179,6 +179,11 @@ export function facilityCandidatesOf<F extends { name: string }>(
   return [];
 }
 
+/** どの駅にも当てはまり、現地で探せない名前か。 */
+export function isGenericFacilityName(name: string): boolean {
+  return /^(口|出口|改札|改札口|出入口)$/.test(name.trim());
+}
+
 /**
  * 抽出された施設名が、検索フェーズの生テキストに逐語で存在するかを検証する
  * (事故再発防止のガードレール: AIによる補完・正規化での候補追加を機械的に

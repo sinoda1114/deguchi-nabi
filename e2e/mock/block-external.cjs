@@ -1,15 +1,21 @@
 // アプリのプロセスに --require で読み込ませ、外部への接続を止める。
-// 駅の検索だけは模擬サーバーへ振り替え、それ以外の外部宛ては接続の時点で失敗させる。
+// MOCK_PATHS の接続先は模擬サーバーへ振り替え、それ以外の外部宛ては接続の時点で失敗させる。
 /* eslint-disable @typescript-eslint/no-require-imports -- --require は CommonJS だけを読み込む */
 const net = require("node:net");
 
+const MOCK_PATHS = {
+  "express.heartrails.com": "/heartrails",
+  "generativelanguage.googleapis.com": "/gemini",
+  "challenges.cloudflare.com": "/turnstile",
+};
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 
 const realFetch = globalThis.fetch;
 globalThis.fetch = (input, init) => {
   const url = new URL(input instanceof Request ? input.url : input);
-  if (url.hostname !== "express.heartrails.com") return realFetch(input, init);
-  return realFetch(`${process.env.MOCK_URL}/heartrails${url.search}`, init);
+  const mockPath = MOCK_PATHS[url.hostname];
+  if (!mockPath) return realFetch(input, init);
+  return realFetch(`${process.env.MOCK_URL}${mockPath}${url.search}`, init);
 };
 
 const realConnect = net.Socket.prototype.connect;

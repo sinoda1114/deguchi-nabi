@@ -4,6 +4,7 @@ import { hasRepetitionArtifact } from "@/lib/domain/text-quality";
 import type { FacilityPair, FacilityRecommendation } from "@/lib/domain/facility-recommendation";
 import {
   classifyFacilityRecommendation,
+  isGenericFacilityName,
   isVerbatimInSearchText,
 } from "@/lib/domain/facility-recommendation";
 import { searchAndGenerateStructuredContentWithSearchText } from "@/lib/integrations/ai/GeminiClient";
@@ -406,6 +407,7 @@ function extractNamedFacility(
   searchText: string
 ): RawNamedFacility | null {
   if (!isNonEmptyBoundedText(name, MAX_FACILITY_NAME_LENGTH)) return null;
+  if (isGenericFacilityName(name)) return null;
   if (!isVerbatimInSearchText(name, searchText)) return null;
   const confidenceLevel = isValidConfidenceLevel(confidence) ? confidence : "low";
   return { name, confidenceLevel };
@@ -522,11 +524,12 @@ async function toGuide(
         if (selection.reason) {
           console.log(`[single-call-navigator] JEV candidate selection: ${selection.reason}`);
         }
-        // alternatives → confirmed へ昇格
-        facility = {
-          state: "confirmed",
-          pair: facility.pairs[selection.selectedIndex],
-        };
+        if (selection.selectedIndex !== null) {
+          facility = {
+            state: "confirmed",
+            pair: facility.pairs[selection.selectedIndex],
+          };
+        }
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         console.warn("[single-call-navigator] JEV candidate selection failed, keeping alternatives:", message);
@@ -663,7 +666,31 @@ export interface SingleCallNavigatorRun {
   final: Promise<SingleCallNavigatorGuide | null>;
 }
 
-const FACILITY_RANK = { unavailable: 0, alternatives: 1, confirmed: 2 } as const;
+function facilityRank(facility: RawFacilityRecommendation): number {
+  switch (facility.state) {
+    case "unavailable":
+      return 0;
+    case "alternatives":
+      return 1;
+    case "confirmed":
+      return facility.pair.gate && facility.pair.exit ? 3 : 2;
+  }
+}
+
+function gateNameOf(guide: SingleCallNavigatorGuide): string | null {
+  return guide.facility.state === "confirmed" ? (guide.facility.pair.gate?.name ?? null) : null;
+}
+
+/** 1回目の号車は、1回目と2回目の改札が同じと分かるときだけ使える。 */
+function boardingAfterRetry(
+  first: SingleCallNavigatorGuide,
+  second: SingleCallNavigatorGuide
+): SingleCallNavigatorGuide["boarding"] {
+  if (compareTransferStations(first, second) !== "same") return null;
+  if (second.boarding) return second.boarding;
+  const firstGate = gateNameOf(first);
+  return firstGate !== null && firstGate === gateNameOf(second) ? first.boarding : null;
+}
 
 /**
  * 1回目と2回目の結果から最終結果を選択する。経路の整合性を保ちつつ、
@@ -685,7 +712,7 @@ export async function selectFinalGuide(
   if (second === null) return first;
   
   // 2回目が悪化していれば1回目を維持
-  if (FACILITY_RANK[second.facility.state] <= FACILITY_RANK[first.facility.state]) {
+  if (facilityRank(second.facility) <= facilityRank(first.facility)) {
     return first;
   }
   
@@ -707,7 +734,7 @@ export async function selectFinalGuide(
   return {
     ...first,
     facility: second.facility,
-    boarding: compareTransferStations(first, second) === "same" ? second.boarding : null,
+    boarding: boardingAfterRetry(first, second),
   };
 }
 

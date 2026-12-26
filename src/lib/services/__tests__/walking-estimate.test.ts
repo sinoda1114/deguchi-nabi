@@ -58,6 +58,12 @@ describe("estimateWalkingMinutes", () => {
     expect(estimateWalkingMinutes(null)).toBeNull();
   });
 
+  test("2時間を超える距離は、歩く案内として意味がないのでnullを返す", () => {
+    expect(estimateWalkingMinutes(7_384)).toBe(120);
+    expect(estimateWalkingMinutes(7_400)).toBeNull();
+    expect(estimateWalkingMinutes(963_000)).toBeNull();
+  });
+
   test("距離が0以下の場合はnullを返す", () => {
     expect(estimateWalkingMinutes(0)).toBeNull();
     expect(estimateWalkingMinutes(-10)).toBeNull();

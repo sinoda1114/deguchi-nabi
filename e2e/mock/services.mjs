@@ -1,4 +1,5 @@
-// E2E で使う外部サービスの代わり。Turso (HTTP の /v2/pipeline) と HeartRails (駅の検索) に答える。
+// E2E で使う外部サービスの代わり。Turso (HTTP の /v2/pipeline)、HeartRails (駅の検索)、
+// Gemini (経路の検索)、Turnstile (トークンの確認) に答える。
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
@@ -10,6 +11,32 @@ const STATIONS = [
   { name: "渋谷", prefecture: "東京都", line: "JR山手線", x: 139.7016, y: 35.658 },
   { name: "横浜", prefecture: "神奈川県", line: "JR東海道本線", x: 139.6222, y: 35.4657 },
 ];
+
+// Gemini は、検索で得た本文と、本文から抜き出した項目の2回に分けて答える
+const ROUTE_TEXT =
+  "渋谷駅からJR湘南新宿ラインで横浜駅まで約25分、乗換なし。3号車の前方のドアが階段に近い。中央南改札を出て南口へ。";
+const ROUTE_FIELDS = {
+  lines: ["JR湘南新宿ライン"],
+  transferCount: 0,
+  transferStations: [],
+  estimatedMinutes: 25,
+  boardingCarNumber: 3,
+  boardingDoorPosition: "前方",
+  boardingReason: "階段に近い",
+  boardingConfidence: "medium",
+  facilityCandidates: [{ gateName: "中央南改札", exitName: "南口", confidence: "medium" }],
+};
+
+function answerGemini(body) {
+  const { generationConfig } = JSON.parse(body);
+  const candidate = generationConfig?.responseSchema
+    ? { content: { parts: [{ text: JSON.stringify(ROUTE_FIELDS) }] } }
+    : {
+        content: { parts: [{ text: ROUTE_TEXT }] },
+        groundingMetadata: { webSearchQueries: ["渋谷駅 横浜駅 改札 出口"] },
+      };
+  return { candidates: [{ ...candidate, finishReason: "STOP" }] };
+}
 
 function toHranaValue(value) {
   if (value === null) return { type: "null" };
@@ -73,5 +100,7 @@ createServer(async (req, res) => {
     });
   }
   if (url.pathname === "/heartrails") return reply(200, searchStations(url.searchParams));
+  if (url.pathname === "/gemini") return reply(200, answerGemini(body));
+  if (url.pathname === "/turnstile") return reply(200, { success: true });
   return reply(404, {});
 }).listen(Number(process.env.MOCK_PORT), "127.0.0.1");

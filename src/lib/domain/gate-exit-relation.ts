@@ -52,12 +52,8 @@ export const EXIT_UNKNOWN_SOFT_LABEL = "出口名は未確認";
 // HeartRails の市営地下鉄は「横浜市ブルーライン」「名古屋市東山線」のように
 // 「市営」を含まない。都市名の allowlist は置かず、市＋線／ライン／交通局だけ見る。
 const SUBWAY_HINT = /地下鉄|メトロ|Metro|都営|市営|市交通局|市.+線|市.+ライン/i;
-const UNDERGROUND = /地下/;
-const BASEMENT_FLOOR = /B[1-9]階/;
-const FLOOR_OR_SURFACE = /[1-9]階|地上/;
-const NAMED_EXIT_GATE = /口改札/;
-/** 地上改札で「〜改札口」と呼ばれる JR 等の表記(地下階表記が無いときのみ)。 */
-const SURFACE_GATE_MOUTH = /改札口$/;
+const NOT_GROUND_LEVEL = /地下|B\d|\d{2,}[階F]|[2-9][階F]/;
+const GROUND_LEVEL = /1[階F]|地上/;
 
 export function looksLikeSubwayContext(
   line: string | null,
@@ -74,14 +70,10 @@ export function looksLikeSubwayContext(
   });
 }
 
+/** 名前から地上の改札と分かるか。「東口改札」や「中央改札口」は橋上や地下の駅にもある。 */
 export function hasSurfaceGateCue(name: string): boolean {
   const normalized = name.normalize("NFKC");
-  if (UNDERGROUND.test(normalized) || BASEMENT_FLOOR.test(normalized)) return false;
-  return (
-    FLOOR_OR_SURFACE.test(normalized) ||
-    NAMED_EXIT_GATE.test(normalized) ||
-    SURFACE_GATE_MOUTH.test(normalized)
-  );
+  return GROUND_LEVEL.test(normalized) && !NOT_GROUND_LEVEL.test(normalized);
 }
 
 function hasConfirmedSurfaceArrival(
@@ -118,7 +110,7 @@ export function classifyGateExitRelation(input: GateExitRelationInput): GateExit
     return {
       kind: "exit_unknown",
       missing: "exit_only",
-      reason: "改札名に地上・階・口改札の合図が揃っていない",
+      reason: "改札名から地上にあると分からない",
     };
   }
   return {
