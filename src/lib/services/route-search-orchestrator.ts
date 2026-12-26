@@ -3,6 +3,11 @@ import type { User } from "@/lib/domain/user";
 import type { PlaceProviderPort } from "@/lib/integrations/place-provider/PlaceProviderPort";
 import type { StationProviderPort } from "@/lib/integrations/station-provider/StationProviderPort";
 import { routeProvider, stationProvider, placeProvider } from "@/lib/integrations";
+import {
+  checkAiSearchQuota,
+  RATE_LIMITED_MESSAGE,
+  SEARCH_UNAVAILABLE_MESSAGE,
+} from "@/lib/rate-limit/ip-rate-limit";
 import { searchRouteGuide, type Coordinates } from "./route-search";
 
 export type OriginRequest =
@@ -114,12 +119,12 @@ export type ResolvedRouteSearch =
       destinationStationId: string;
       destinationLabel: string;
     }
-  | { ok: false; status: number; error: string };
+  | { ok: false; status: number; error: string; retryAfterSeconds?: number };
 
 /**
- * POST API(/api/routes/search)から利用されるラッパー。挙動は不変。
+ * POST API(/api/routes/search)から利用されるラッパー。
  * origin/destination の解決を resolveOriginDestination に委譲し、
- * その後 searchRouteGuide で経路全体を一括取得する。
+ * アプリ全体の AI 検索の上限を数えてから searchRouteGuide で経路全体を一括取得する。
  */
 export async function resolveAndSearchRoute(
   input: RouteSearchOrchestratorInput,
@@ -133,6 +138,19 @@ export async function resolveAndSearchRoute(
 
   if (!resolved.ok) {
     return resolved;
+  }
+
+  const quota = await checkAiSearchQuota();
+  if (quota.kind === "limited") {
+    return {
+      ok: false,
+      status: 429,
+      error: RATE_LIMITED_MESSAGE,
+      retryAfterSeconds: quota.retryAfterSeconds,
+    };
+  }
+  if (quota.kind === "unavailable") {
+    return { ok: false, status: 503, error: SEARCH_UNAVAILABLE_MESSAGE };
   }
 
   const accessibility: AccessibilityCondition = {

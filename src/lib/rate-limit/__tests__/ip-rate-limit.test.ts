@@ -8,6 +8,7 @@ vi.mock("@/lib/store/turso-client", () => ({
 
 import {
   checkFixedWindowLimit,
+  checkAiSearchQuota,
   checkRoutesSearchRateLimit,
   extractClientIp,
   rateLimitKeyForIp,
@@ -119,7 +120,7 @@ describe("checkRoutesSearchRateLimit", () => {
     }));
   }
 
-  test("IPの分間・日次とアプリ全体の日次をすべて数えて許可する", async () => {
+  test("IPの分間と日次をすべて数えて許可する", async () => {
     countsByBucket({});
 
     const result = await checkRoutesSearchRateLimit("1.2.3.4");
@@ -128,7 +129,6 @@ describe("checkRoutesSearchRateLimit", () => {
     expect(executeMock.mock.calls.map(([, params]) => params[0])).toEqual([
       "routes-search:1.2.3.4",
       "routes-search-daily:1.2.3.4",
-      "routes-search-global-daily:all",
     ]);
   });
 
@@ -149,12 +149,12 @@ describe("checkRoutesSearchRateLimit", () => {
     expect((await checkRoutesSearchRateLimit("1.2.3.4")).kind).toBe("limited");
   });
 
-  test("アプリ全体の日次上限は200回で、別IPからでも止まる", async () => {
+  test("アプリ全体で AI の検索を始められるのは1日200回まで", async () => {
     countsByBucket({ "routes-search-global-daily:all": 200 });
-    expect((await checkRoutesSearchRateLimit("1.2.3.4")).kind).toBe("allowed");
+    expect((await checkAiSearchQuota()).kind).toBe("allowed");
 
     countsByBucket({ "routes-search-global-daily:all": 201 });
-    expect((await checkRoutesSearchRateLimit("5.6.7.8")).kind).toBe("limited");
+    expect((await checkAiSearchQuota()).kind).toBe("limited");
   });
 
   test("IPv6 は /64 単位で数える", async () => {
