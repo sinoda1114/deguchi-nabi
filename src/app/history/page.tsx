@@ -2,6 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { loadMember } from "@/lib/auth/member";
 import { listHistory } from "@/lib/store/history-repository";
+import { formatDateTime } from "@/lib/format-date-time";
+import { buildSavedRouteUrl } from "@/lib/services/station-route-link";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { MemberUnavailableScreen } from "@/components/layout/MemberUnavailableScreen";
 import { RemoveButton } from "@/components/favorites/RemoveButton";
@@ -29,14 +31,14 @@ export default async function HistoryPage() {
                 className="flex items-center justify-between rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5"
               >
                 <Link
-                  href={`/routes/result?originType=station&originStationId=${h.query.originStationId}&destinationType=station&destinationId=${h.query.destinationStationId}&mode=${h.query.mode}`}
+                  href={buildSavedRouteUrl(h.query)}
                   className="flex-1 text-sm"
                 >
                   <span className="font-semibold">
                     {h.originLabel} → {h.destinationLabel}
                   </span>
                   <span className="ml-2 text-xs text-[var(--foreground-muted)]">
-                    {new Date(h.createdAt).toLocaleString("ja-JP")}
+                    {formatDateTime(h.createdAt)}
                   </span>
                 </Link>
                 <RemoveButton endpoint={`/api/history/${h.historyId}`} />

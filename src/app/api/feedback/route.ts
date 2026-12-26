@@ -61,5 +61,8 @@ export const POST = memberApi(async (req: NextRequest) => {
     comment: typeof body?.comment === "string" ? body.comment : null,
   });
 
+  if (!feedback) {
+    return NextResponse.json({ error: "送れる報告の上限に達しています" }, { status: 409 });
+  }
   return NextResponse.json({ feedback });
 });
