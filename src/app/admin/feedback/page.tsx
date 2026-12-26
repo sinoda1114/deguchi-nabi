@@ -10,7 +10,7 @@ export default async function AdminFeedbackPage() {
   const user = await getSessionUser();
   if (!isAdminUser(user)) redirect("/");
 
-  const feedback = listFeedback().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const feedback = (await listFeedback()).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
   return (
     <div className="flex flex-1 flex-col">

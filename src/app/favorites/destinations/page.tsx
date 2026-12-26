@@ -7,7 +7,7 @@ import { FavoriteDestinationsView } from "@/components/favorites/FavoriteDestina
 export default async function FavoriteDestinationsPage() {
   const user = await getSessionUser();
   const favorites = user
-    ? sortFavoriteDestinationsByRecency(listFavoriteDestinations(user.userId))
+    ? sortFavoriteDestinationsByRecency(await listFavoriteDestinations(user.userId))
     : [];
 
   return (

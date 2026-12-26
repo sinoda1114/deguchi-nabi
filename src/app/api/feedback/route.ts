@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "報告に必要な情報が不足しています" }, { status: 400 });
   }
 
-  const feedback = createFeedback({
+  const feedback = await createFeedback({
     userId: user.userId,
     routeGuideId,
     category,

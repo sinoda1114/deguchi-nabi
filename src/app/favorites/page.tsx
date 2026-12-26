@@ -9,7 +9,7 @@ export default async function FavoritesPage() {
   const user = await getSessionUser();
   if (!user) redirect("/login");
 
-  const favorites = listFavorites(user.userId);
+  const favorites = await listFavorites(user.userId);
 
   return (
     <div className="flex flex-1 flex-col">

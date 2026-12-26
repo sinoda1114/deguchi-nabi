@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { FavoriteDestination } from "@/lib/domain/user";
 import type { FavoriteDestinationInput } from "@/lib/services/place-resolution";
-import { readCollection, writeCollection } from "./json-file-store";
+import { getUserDataStore } from "./user-data-store";
 
 const COLLECTION = "favorite-destinations";
 // ホーム画面の検索フォームに全件ボタン表示するため、際限なく増えると
@@ -18,8 +18,8 @@ function isSameTarget(existing: FavoriteDestination, input: FavoriteDestinationI
   return false;
 }
 
-export function listFavoriteDestinations(userId: string): FavoriteDestination[] {
-  return readCollection<FavoriteDestination>(COLLECTION).filter((f) => f.userId === userId);
+export async function listFavoriteDestinations(userId: string): Promise<FavoriteDestination[]> {
+  return getUserDataStore().listRecords(COLLECTION, userId);
 }
 
 export type AddFavoriteDestinationResult =
@@ -30,12 +30,12 @@ export type AddFavoriteDestinationResult =
  * 同じ駅・施設が既に登録済みなら新規追加せず既存レコードを返す(重複登録防止)。
  * ユーザーあたりの登録上限(MAX_FAVORITES_PER_USER)に達している場合は失敗を返す。
  */
-export function addFavoriteDestination(
+export async function addFavoriteDestination(
   userId: string,
   input: FavoriteDestinationInput
-): AddFavoriteDestinationResult {
-  const favorites = readCollection<FavoriteDestination>(COLLECTION);
-  const userFavorites = favorites.filter((f) => f.userId === userId);
+): Promise<AddFavoriteDestinationResult> {
+  const store = getUserDataStore();
+  const userFavorites = await store.listRecords(COLLECTION, userId);
 
   const existing = userFavorites.find((f) => isSameTarget(f, input));
   if (existing) return { ok: true, favoriteDestination: existing };
@@ -54,16 +54,13 @@ export function addFavoriteDestination(
       ? { ...base, kind: "station", station: input.station, label: input.label }
       : { ...base, kind: "place", destination: input.destination, label: input.label };
 
-  writeCollection(COLLECTION, [...favorites, favorite]);
+  await store.insertRecord(COLLECTION, favorite);
   return { ok: true, favoriteDestination: favorite };
 }
 
-export function removeFavoriteDestination(userId: string, favoriteDestinationId: string): void {
-  const favorites = readCollection<FavoriteDestination>(COLLECTION);
-  writeCollection(
-    COLLECTION,
-    favorites.filter(
-      (f) => !(f.userId === userId && f.favoriteDestinationId === favoriteDestinationId)
-    )
-  );
+export async function removeFavoriteDestination(
+  userId: string,
+  favoriteDestinationId: string
+): Promise<void> {
+  await getUserDataStore().deleteRecord(COLLECTION, userId, favoriteDestinationId);
 }

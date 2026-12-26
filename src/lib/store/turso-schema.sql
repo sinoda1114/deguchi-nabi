@@ -28,3 +28,39 @@ CREATE TABLE IF NOT EXISTS rate_limit (
   count INTEGER NOT NULL,
   PRIMARY KEY (bucket, window_start)
 );
+
+-- 会員データ。kv_cache と違い、消すと復元できない。
+-- users: 会員。email は小文字にそろえて保存する。
+CREATE TABLE IF NOT EXISTS users (
+  user_id TEXT PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  password_salt TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  home_station_id TEXT,
+  plan TEXT NOT NULL,
+  locale TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+-- sessions: ログイン状態。session_id は Cookie の値。
+CREATE TABLE IF NOT EXISTS sessions (
+  session_id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+
+-- user_records: お気に入り・よく使う目的地・検索履歴・誤情報の報告。
+--   collection で種類を分け、value_json に1件をまるごと保持する
+--   (型は user-data-store.ts の UserRecords)。
+CREATE TABLE IF NOT EXISTS user_records (
+  collection TEXT NOT NULL,
+  record_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  value_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (collection, record_id)
+);
+CREATE INDEX IF NOT EXISTS user_records_by_user
+  ON user_records (collection, user_id, created_at);

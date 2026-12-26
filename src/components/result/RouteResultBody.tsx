@@ -138,7 +138,7 @@ export async function RouteResultBody({ origin, destination, mode, user }: Route
   // 解決を待たずにここで保存してよい(ストリーミング表示を妨げない)。
   if (user) {
     try {
-      addHistoryEntry({
+      await addHistoryEntry({
         userId: user.userId,
         routeGuideId: candidate.routeId,
         originLabel: resolved.originLabel,

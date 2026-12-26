@@ -11,6 +11,6 @@ export async function DELETE(
     return NextResponse.json({ error: "ログインが必要です" }, { status: 401 });
   }
   const { historyId } = await params;
-  removeHistoryEntry(user.userId, historyId);
+  await removeHistoryEntry(user.userId, historyId);
   return NextResponse.json({ ok: true });
 }

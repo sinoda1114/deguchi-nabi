@@ -100,18 +100,22 @@ export async function POST(req: NextRequest) {
   }
 
   if (sessionUser) {
-    addHistoryEntry({
-      userId: sessionUser.userId,
-      routeGuideId: result.route.routeId,
-      originLabel: result.originLabel,
-      destinationLabel: result.destinationLabel,
-      mode,
-      query: {
-        originStationId: result.originStationId,
-        destinationStationId: result.destinationStationId,
+    try {
+      await addHistoryEntry({
+        userId: sessionUser.userId,
+        routeGuideId: result.route.routeId,
+        originLabel: result.originLabel,
+        destinationLabel: result.destinationLabel,
         mode,
-      },
-    });
+        query: {
+          originStationId: result.originStationId,
+          destinationStationId: result.destinationStationId,
+          mode,
+        },
+      });
+    } catch (error) {
+      console.error("Failed to save history entry:", error);
+    }
   }
 
   return NextResponse.json(result.route);

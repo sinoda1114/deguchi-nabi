@@ -10,19 +10,21 @@ import { SearchForm } from "@/components/search/SearchForm";
 
 export default async function Home() {
   const user = await getSessionUser();
-  const homeStation = user?.homeStationId
-    ? await stationProvider.getStation(user.homeStationId)
-    : null;
-
-  const favorites = user ? listFavorites(user.userId).slice(0, 3) : [];
-  const favoriteDestinations = user ? listFavoriteDestinations(user.userId) : [];
-  // よく使う行き先に既に登録済みの目的地は、最近の検索側で二重に見せない
-  const recentHistory = user
-    ? excludeHistoryDuplicatingFavoriteDestinations(
+  const [homeStation, savedRoutes, favoriteDestinations, history] = user
+    ? await Promise.all([
+        user.homeStationId ? stationProvider.getStation(user.homeStationId) : null,
+        listFavorites(user.userId),
+        listFavoriteDestinations(user.userId),
         listHistory(user.userId),
-        favoriteDestinations
-      ).slice(0, 3)
-    : [];
+      ])
+    : [null, [], [], []];
+
+  const favorites = savedRoutes.slice(0, 3);
+  // よく使う行き先に既に登録済みの目的地は、最近の検索側で二重に見せない
+  const recentHistory = excludeHistoryDuplicatingFavoriteDestinations(
+    history,
+    favoriteDestinations
+  ).slice(0, 3);
 
   return (
     <div className="flex flex-1 flex-col">

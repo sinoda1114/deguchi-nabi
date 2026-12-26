@@ -11,6 +11,6 @@ export async function DELETE(
     return NextResponse.json({ error: "ログインが必要です" }, { status: 401 });
   }
   const { favoriteDestinationId } = await params;
-  removeFavoriteDestination(user.userId, favoriteDestinationId);
+  await removeFavoriteDestination(user.userId, favoriteDestinationId);
   return NextResponse.json({ ok: true });
 }

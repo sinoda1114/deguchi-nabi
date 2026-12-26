@@ -7,7 +7,7 @@ export async function GET() {
   if (!user) {
     return NextResponse.json({ error: "ログインが必要です" }, { status: 401 });
   }
-  return NextResponse.json({ favorites: listFavorites(user.userId) });
+  return NextResponse.json({ favorites: await listFavorites(user.userId) });
 }
 
 export async function POST(req: NextRequest) {
@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "保存に必要な情報が不足しています" }, { status: 400 });
   }
 
-  const favorite = addFavorite(user.userId, routeGuideId, label, {
+  const favorite = await addFavorite(user.userId, routeGuideId, label, {
     originStationId: query.originStationId,
     destinationStationId: query.destinationStationId,
     mode: query.mode,

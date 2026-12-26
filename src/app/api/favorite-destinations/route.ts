@@ -12,7 +12,7 @@ export async function GET() {
   if (!user) {
     return NextResponse.json({ error: "ログインが必要です" }, { status: 401 });
   }
-  return NextResponse.json({ favoriteDestinations: listFavoriteDestinations(user.userId) });
+  return NextResponse.json({ favoriteDestinations: await listFavoriteDestinations(user.userId) });
 }
 
 export async function POST(req: NextRequest) {
@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "保存に必要な情報が不足しています" }, { status: 400 });
   }
 
-  const result = addFavoriteDestination(user.userId, toFavoriteDestinationInput(candidate));
+  const result = await addFavoriteDestination(user.userId, toFavoriteDestinationInput(candidate));
   if (!result.ok) {
     return NextResponse.json(
       { error: "登録できる目的地の上限に達しています" },

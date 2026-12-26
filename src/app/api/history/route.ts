@@ -7,5 +7,5 @@ export async function GET() {
   if (!user) {
     return NextResponse.json({ error: "ログインが必要です" }, { status: 401 });
   }
-  return NextResponse.json({ history: listHistory(user.userId) });
+  return NextResponse.json({ history: await listHistory(user.userId) });
 }

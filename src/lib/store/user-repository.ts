@@ -1,14 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { scryptSync, randomBytes, timingSafeEqual } from "node:crypto";
 import type { User } from "@/lib/domain/user";
-import { readCollection, writeCollection } from "./json-file-store";
-
-interface StoredUser extends User {
-  passwordHash: string;
-  passwordSalt: string;
-}
-
-const COLLECTION = "users";
+import { getUserDataStore, type StoredUser } from "./user-data-store";
 
 /**
  * 廃止済みfixture(2026-07-20)のstationId接頭辞。旧fixture(西谷駅・渋谷駅・
@@ -31,11 +24,8 @@ function hashPassword(password: string, salt: string): string {
   return scryptSync(password, salt, 64).toString("hex");
 }
 
-export function createUser(email: string, password: string): User {
-  const users = readCollection<StoredUser>(COLLECTION);
-  if (users.some((u) => u.email === email)) {
-    throw new Error("既にこのメールアドレスは登録されています");
-  }
+/** メールアドレスが登録済みなら null を返す。 */
+export async function createUser(email: string, password: string): Promise<User | null> {
   const salt = randomBytes(16).toString("hex");
   const now = new Date().toISOString();
   const user: StoredUser = {
@@ -50,13 +40,12 @@ export function createUser(email: string, password: string): User {
     passwordHash: hashPassword(password, salt),
     passwordSalt: salt,
   };
-  writeCollection(COLLECTION, [...users, user]);
-  return toPublicUser(user);
+  const inserted = await getUserDataStore().insertUser(user);
+  return inserted ? toPublicUser(user) : null;
 }
 
-export function verifyUser(email: string, password: string): User | null {
-  const users = readCollection<StoredUser>(COLLECTION);
-  const user = users.find((u) => u.email === email);
+export async function verifyUser(email: string, password: string): Promise<User | null> {
+  const user = await getUserDataStore().findUserByEmail(email);
   if (!user) return null;
   const hash = hashPassword(password, user.passwordSalt);
   const a = Buffer.from(hash, "hex");
@@ -65,23 +54,14 @@ export function verifyUser(email: string, password: string): User | null {
   return toPublicUser(user);
 }
 
-export function getUserById(userId: string): User | null {
-  const users = readCollection<StoredUser>(COLLECTION);
-  const user = users.find((u) => u.userId === userId);
+export async function getUserById(userId: string): Promise<User | null> {
+  const user = await getUserDataStore().findUserById(userId);
   return user ? toPublicUser(user) : null;
 }
 
-export function setHomeStation(userId: string, stationId: string): User | null {
-  const users = readCollection<StoredUser>(COLLECTION);
-  const idx = users.findIndex((u) => u.userId === userId);
-  if (idx === -1) return null;
-  users[idx] = {
-    ...users[idx],
-    homeStationId: stationId,
-    updatedAt: new Date().toISOString(),
-  };
-  writeCollection(COLLECTION, users);
-  return toPublicUser(users[idx]);
+export async function setHomeStation(userId: string, stationId: string): Promise<User | null> {
+  await getUserDataStore().updateHomeStation(userId, stationId, new Date().toISOString());
+  return getUserById(userId);
 }
 
 function toPublicUser(user: StoredUser): User {

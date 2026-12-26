@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createUser } from "@/lib/store/user-repository";
 import { createSession } from "@/lib/auth/session";
+import { isValidEmail, normalizeEmail } from "@/lib/auth/email";
 
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
-  const email = typeof body?.email === "string" ? body.email.trim() : "";
+  const email = normalizeEmail(body?.email);
   const password = typeof body?.password === "string" ? body.password : "";
 
-  if (!email || !email.includes("@")) {
+  if (!isValidEmail(email)) {
     return NextResponse.json({ error: "有効なメールアドレスを入力してください" }, { status: 400 });
   }
   if (password.length < 8) {
@@ -15,11 +16,20 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const user = createUser(email, password);
+    const user = await createUser(email, password);
+    if (!user) {
+      return NextResponse.json(
+        { error: "既にこのメールアドレスは登録されています" },
+        { status: 409 }
+      );
+    }
     await createSession(user.userId);
     return NextResponse.json({ user });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "登録に失敗しました";
-    return NextResponse.json({ error: message }, { status: 409 });
+  } catch (error) {
+    console.error("[auth/register] 会員登録に失敗:", error);
+    return NextResponse.json(
+      { error: "現在、会員登録を利用できません。しばらく待ってから再度お試しください。" },
+      { status: 503 }
+    );
   }
 }

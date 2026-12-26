@@ -20,6 +20,6 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: "指定された駅が見つかりません" }, { status: 404 });
   }
 
-  const user = setHomeStation(sessionUser.userId, stationId);
+  const user = await setHomeStation(sessionUser.userId, stationId);
   return NextResponse.json({ user });
 }

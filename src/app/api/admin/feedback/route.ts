@@ -11,5 +11,5 @@ export async function GET(req: NextRequest) {
   }
 
   const status = req.nextUrl.searchParams.get("status") as FeedbackStatus | null;
-  return NextResponse.json({ feedback: listFeedback(status ?? undefined) });
+  return NextResponse.json({ feedback: await listFeedback(status ?? undefined) });
 }

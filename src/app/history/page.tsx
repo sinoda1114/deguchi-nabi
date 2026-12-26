@@ -9,7 +9,7 @@ export default async function HistoryPage() {
   const user = await getSessionUser();
   if (!user) redirect("/login");
 
-  const history = listHistory(user.userId);
+  const history = await listHistory(user.userId);
 
   return (
     <div className="flex flex-1 flex-col">

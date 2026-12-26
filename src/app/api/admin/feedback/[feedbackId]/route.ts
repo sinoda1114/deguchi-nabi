@@ -27,7 +27,7 @@ export async function PATCH(
   }
 
   const { feedbackId } = await params;
-  const feedback = updateFeedbackStatus(feedbackId, body.status);
+  const feedback = await updateFeedbackStatus(feedbackId, body.status);
   if (!feedback) {
     return NextResponse.json({ error: "対象のフィードバックが見つかりません" }, { status: 404 });
   }
