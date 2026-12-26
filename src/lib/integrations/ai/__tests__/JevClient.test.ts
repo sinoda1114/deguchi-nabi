@@ -236,6 +236,7 @@ describe("JevClient", () => {
     ): SingleCallNavigatorGuide => ({
       lines,
       transferCount,
+      transferStationNames: [],
       estimatedMinutes: 35,
       arrivalPlatformNumber: platform,
       boarding: null,

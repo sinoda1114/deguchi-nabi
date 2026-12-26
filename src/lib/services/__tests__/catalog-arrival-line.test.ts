@@ -23,10 +23,14 @@ function station(stationId: string, stationName: string, lat: number, lng: numbe
 let caseNumber = 0;
 
 /** 指定した路線で渋谷に着く検索をする。AI は改札と出口を答えない。 */
-async function arriveAtShibuya(line: string, destinationCoordinates: { lat: number; lng: number }) {
+async function arriveAtShibuya(
+  line: string | string[],
+  destinationCoordinates: { lat: number; lng: number }
+) {
+  const lines = [line].flat();
   searchAndGenerate.mockImplementation(async (_key: string, prompt: string) =>
     prompt.includes("乗換えナビゲーター")
-      ? { data: { lines: [line], transferCount: 0, estimatedMinutes: 20 }, searchText: `${line}で渋谷。` }
+      ? { data: { lines, transferCount: lines.length - 1, estimatedMinutes: 20 }, searchText: `${lines.join("、")}で渋谷。` }
       : null
   );
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ elements: [] })));
@@ -97,5 +101,15 @@ describe("渋谷の収録改札は、到着路線の改札のときだけ案内�
     ["2つの会社にまたがる路線名", "JR線・東急東横線", UECHABE_DOGENZAKA.coordinates],
   ])("%s は確定で案内しない（%s）", async (_reason, line, destination) => {
     expect(await arriveAtShibuya(line, destination)).toEqual({ gate: null, exit: null });
+  });
+
+  test("乗換駅が不明でも、最後の路線だけを見て決める", async () => {
+    expect(await arriveAtShibuya(["JR山手線", "東京メトロ銀座線"], HACHIKO_FRONT)).toEqual({
+      gate: null,
+      exit: null,
+    });
+    expect(
+      await arriveAtShibuya(["JR東海道本線", "東急東横線"], UECHABE_DOGENZAKA.coordinates)
+    ).toEqual({ gate: "道玄坂改札", exit: "A1出口" });
   });
 });

@@ -36,6 +36,8 @@ export interface RouteSegment {
   confidence: Confidence;
   sourceReferences: string[];
   warnings: string[];
+  /** この区間の途中にある、駅が分からない乗換の回数。無ければ省略する。 */
+  unresolvedTransferCount?: number;
 }
 
 export interface RouteSummary {
