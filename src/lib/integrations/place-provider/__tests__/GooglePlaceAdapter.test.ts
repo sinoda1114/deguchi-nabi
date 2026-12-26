@@ -440,6 +440,7 @@ describe("GooglePlaceAdapter 最寄り駅の検索と障害", () => {
   test.each([
     ["通信エラー", () => Promise.reject(new Error("timeout"))],
     ["HTTP 500", async () => ({ ok: false, status: 500 })],
+    ["途中で切れた JSON", async () => ({ ok: true, json: () => Promise.reject(new SyntaxError()) })],
   ])("%s は「見つからない」と区別できるように例外を投げる", async (_name, respond) => {
     const { adapter } = mockPlaces(respond);
 

@@ -65,9 +65,13 @@ function isWithinCandidateDistance(place: GooglePlace, near: Coordinates): boole
   return distance <= MAX_CANDIDATE_DISTANCE_METERS;
 }
 
-async function fetchFromPlaces(url: string, init: RequestInit): Promise<Response> {
+/** 施設 ID が無効、または施設がなくなったとき(400 と 404)は null を返す。 */
+async function fetchFromPlaces<T>(url: string, init: RequestInit): Promise<T | null> {
   try {
-    return await fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    const res = await fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    if (res.status === 400 || res.status === 404) return null;
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return (await res.json()) as T;
   } catch (error) {
     throw new LookupUnavailableError("Google Places", { cause: error });
   }
@@ -103,7 +107,7 @@ export class GooglePlaceAdapter implements PlaceProviderPort {
     const normalized = query.trim();
     if (!normalized) return [];
 
-    const res = await fetchFromPlaces(SEARCH_URL, {
+    const data = await fetchFromPlaces<{ places?: GooglePlace[] }>(SEARCH_URL, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -127,8 +131,7 @@ export class GooglePlaceAdapter implements PlaceProviderPort {
       }),
     });
 
-    if (!res.ok) throw new LookupUnavailableError("Google Places");
-    const data = (await res.json()) as { places?: GooglePlace[] };
+    if (!data) throw new LookupUnavailableError("Google Places");
     const places = data.places ?? [];
 
     const filtered = places.filter((place) => {
@@ -150,7 +153,7 @@ export class GooglePlaceAdapter implements PlaceProviderPort {
     // languageCode はヘッダーではなくクエリパラメータで指定する必要がある
     // (Place Details, New の仕様)。省略するとGoogle既定言語(英語名等)が
     // 返り、日本語検索で選んだ場所なのに目的地名が英語表記になってしまう。
-    const res = await fetchFromPlaces(
+    const place = await fetchFromPlaces<GooglePlace>(
       `${DETAILS_URL}/${encodeURIComponent(placeId)}?languageCode=ja&regionCode=JP`,
       {
         headers: {
@@ -161,12 +164,8 @@ export class GooglePlaceAdapter implements PlaceProviderPort {
       }
     );
 
-    // 400 と 404 は、施設 ID が無効か、施設がなくなったことを表す。
-    if (res.status === 400 || res.status === 404) return null;
-    if (!res.ok) throw new LookupUnavailableError("Google Places");
-    const place = (await res.json()) as GooglePlace;
     // 閉店確定の場所は目的地として扱わない(既存の「見つかりません」フローに委ねる)。
-    if (place.businessStatus === "CLOSED_PERMANENTLY") return null;
+    if (!place || place.businessStatus === "CLOSED_PERMANENTLY") return null;
     const nearestStations = place.location
       ? await this.stationProvider.nearestStations(
           place.location.latitude,
