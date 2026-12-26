@@ -13,7 +13,11 @@ import {
   mergeOsmExitsIntoCatalog,
 } from "@/lib/integrations/osm/osm-subway-entrances";
 import { generateSplitFacilityPair, generateExitOnly } from "@/lib/integrations/ai/split-facility-generation";
-import { pairByConnectedName, unverifiedPair } from "@/lib/services/gate-exit-connection";
+import {
+  isSameFacilityName,
+  pairByConnectedName,
+  unverifiedPair,
+} from "@/lib/services/gate-exit-connection";
 import { enrichPartialFacilityPair } from "@/lib/services/arrival-facility-enrichment";
 
 export interface ArrivalFacilityResolveInput {
@@ -56,14 +60,31 @@ async function finalizeRecommendation(
   usedGeminiFinal: boolean,
   facilities: readonly StationFacility[],
   stationCenter: Coordinates | null,
-  knownSeparateExitCount: number | null
+  knownSeparateExitCount: number | null,
+  rejectedExitName: string | null = null
 ): Promise<ArrivalFacilityResolveResult> {
-  let resolved = recommendation;
-  if (!isScoringBothHit(resolved)) {
-    resolved = await enrichPartialFacilityPair(input, resolved);
-  }
-  resolved = completeWithMapExit(input, resolved, facilities, stationCenter);
-  return { recommendation: resolved, usedGeminiFinal, knownSeparateExitCount };
+  const enriched = await enrichPartialFacilityPair(input, recommendation);
+  const rejectedExitNames = [rejectedExitName, enriched.rejectedExitName].filter(
+    (name): name is string => name !== null
+  );
+  return {
+    recommendation: completeWithMapExit(
+      input,
+      enriched.recommendation,
+      facilities.filter((f) => !rejectedExitNames.some((name) => isSameFacilityName(f.name, name))),
+      stationCenter
+    ),
+    usedGeminiFinal,
+    knownSeparateExitCount:
+      rejectedExitNames.length > 0
+        ? countWithRejectedExit(knownSeparateExitCount)
+        : knownSeparateExitCount,
+  };
+}
+
+/** 使わなかった出口も実在はするので、「改札がそのまま出口」と判定されないよう数に入れる。 */
+function countWithRejectedExit(knownSeparateExitCount: number | null): number {
+  return Math.max(knownSeparateExitCount ?? 0, 1);
 }
 
 function completeWithMapExit(
@@ -213,10 +234,19 @@ export async function resolveArrivalFacility(
         reason: "単一呼び出し改札確定後に分割出口検索で補完",
       });
       // 別の改札の出口だと分かったら、同じ問いの AI 検索は重ねずに地図の出口だけを試す。
+      if (paired) {
+        return { recommendation: paired, usedGeminiFinal: true, knownSeparateExitCount };
+      }
+      const rejectedName = splitRetry.exit.name;
       return {
-        recommendation: paired ?? completeWithMapExit(input, last, facilities, center),
+        recommendation: completeWithMapExit(
+          input,
+          last,
+          facilities.filter((f) => !isSameFacilityName(f.name, rejectedName)),
+          center
+        ),
         usedGeminiFinal: true,
-        knownSeparateExitCount,
+        knownSeparateExitCount: countWithRejectedExit(knownSeparateExitCount),
       };
     }
     const exitOnly = await generateExitOnly({
@@ -236,6 +266,17 @@ export async function resolveArrivalFacility(
       });
     if (paired) {
       return { recommendation: paired, usedGeminiFinal: true, knownSeparateExitCount };
+    }
+    if (exitOnly.exit) {
+      return finalizeRecommendation(
+        input,
+        last,
+        true,
+        facilities,
+        center,
+        knownSeparateExitCount,
+        exitOnly.exit.name
+      );
     }
   }
 

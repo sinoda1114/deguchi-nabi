@@ -130,7 +130,8 @@ export async function generateSplitFacilityPair(input: {
   if (exit && gate && namesMatch(exitResult.pairedGateName, gate.name)) {
     return { gate, exit, paired: true, pairedGateName };
   }
-  if (exit && gate && namesMatch(gateResult.pairedExitName, exit.name)) {
+  // 出口の検索が別の改札を答えているときは、改札側の答えが合っていても食い違いとみなす。
+  if (exit && gate && !pairedGateName && namesMatch(gateResult.pairedExitName, exit.name)) {
     return { gate, exit, paired: true, pairedGateName };
   }
   if (exit && !gate && exitResult.pairedGateName) {

@@ -8,6 +8,12 @@ import {
 } from "@/lib/integrations/ai/split-facility-generation";
 import { isSameFacilityName, pairByConnectedName } from "@/lib/services/gate-exit-connection";
 
+export interface FacilityEnrichmentResult {
+  recommendation: FacilityRecommendation;
+  /** 別の改札につながると分かったので使わなかった出口の名前。 */
+  rejectedExitName: string | null;
+}
+
 export interface FacilityEnrichmentInput {
   geminiApiKey: string;
   stationName: string;
@@ -39,14 +45,15 @@ function confirmedPair(gate: NamedFacility, exit: NamedFacility, reason: string)
 export async function enrichPartialFacilityPair(
   input: FacilityEnrichmentInput,
   recommendation: FacilityRecommendation
-): Promise<FacilityRecommendation> {
-  if (isScoringBothHit(recommendation)) return recommendation;
+): Promise<FacilityEnrichmentResult> {
+  const unchanged = { recommendation, rejectedExitName: null };
+  if (isScoringBothHit(recommendation)) return unchanged;
   if (!input.destinationCoordinates || input.geminiApiKey.trim().length === 0) {
-    return recommendation;
+    return unchanged;
   }
 
   if (recommendation.state !== "confirmed") {
-    return recommendation;
+    return unchanged;
   }
 
   const splitInput = splitGenInput(input);
@@ -63,12 +70,19 @@ export async function enrichPartialFacilityPair(
         connectedName: exitSearch.pairedGateName,
         reason: "改札確定後に出口を別検索で補完",
       });
-    if (paired) return paired;
+    if (paired) return { recommendation: paired, rejectedExitName: null };
     const split = await generateSplitFacilityPair(splitInput);
     if (split.paired && split.gate && isSameFacilityName(split.gate.name, gate.name) && split.exit) {
-      return confirmedPair(gate, split.exit, "確定改札と接続が一致する出口を分割生成で補完");
+      return {
+        recommendation: confirmedPair(
+          gate,
+          split.exit,
+          "確定改札と接続が一致する出口を分割生成で補完"
+        ),
+        rejectedExitName: null,
+      };
     }
-    return recommendation;
+    return { recommendation, rejectedExitName: exitSearch.exit?.name ?? null };
   }
 
   if (exit && !gate) {
@@ -82,13 +96,20 @@ export async function enrichPartialFacilityPair(
         connectedName: gateSearch.pairedExitName,
         reason: "出口確定後に改札を別検索で補完",
       });
-    if (paired) return paired;
+    if (paired) return { recommendation: paired, rejectedExitName: null };
     const split = await generateSplitFacilityPair(splitInput);
     if (split.paired && split.exit && isSameFacilityName(split.exit.name, exit.name) && split.gate) {
-      return confirmedPair(split.gate, exit, "確定出口と接続が一致する改札を分割生成で補完");
+      return {
+        recommendation: confirmedPair(
+          split.gate,
+          exit,
+          "確定出口と接続が一致する改札を分割生成で補完"
+        ),
+        rejectedExitName: null,
+      };
     }
-    return recommendation;
+    return unchanged;
   }
 
-  return recommendation;
+  return unchanged;
 }
