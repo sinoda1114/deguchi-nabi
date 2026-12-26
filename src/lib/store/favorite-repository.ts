@@ -8,9 +8,10 @@ const MAX_FAVORITES_PER_USER = 100;
 /** 同じ人の同じルートは同じ ID になり、保存先が重複を弾く。施設名は label だけに残るので含める。 */
 function favoriteIdOf(userId: string, label: string, query: SavedRouteQuery): string {
   const { originStationId, destinationStationId, mode } = query;
-  return createHash("sha256")
-    .update(JSON.stringify([userId, label, originStationId, destinationStationId, mode]))
+  const routeKey = createHash("sha256")
+    .update(JSON.stringify([label, originStationId, destinationStationId, mode]))
     .digest("hex");
+  return `${userId}_${routeKey}`;
 }
 
 export async function listFavorites(userId: string): Promise<FavoriteRoute[]> {
