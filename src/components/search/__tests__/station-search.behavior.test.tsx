@@ -173,6 +173,20 @@ describe.each([...STATION_FIELDS, DESTINATION])("%s の欄の失敗と一覧の�
   });
 });
 
+describe.each([...STATION_FIELDS, DESTINATION])("%s の欄の入力の変更", (label, node) => {
+  test("新しい候補が届くまで、前の検索の候補を選べない", async () => {
+    fetchMock.mockImplementation(respond(found([station("横浜駅", "神奈川県")])));
+    render(node);
+    type(label, "横浜");
+    await wait(300);
+    expect(list()).not.toBeNull();
+
+    type(label, "横須賀");
+
+    expect(list()).toBeNull();
+  });
+});
+
 describe("目的地の欄のお知らせ", () => {
   test.each([
     ["0件", found([]), "候補が見つかりません"],

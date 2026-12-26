@@ -1,5 +1,6 @@
 import type { RouteMode } from "@/lib/domain/route";
 import type { SearchCandidate } from "@/lib/services/place-resolution";
+import { decodeHeartRailsStationId } from "@/lib/integrations/station-provider/heartrails";
 import {
   isValidDestination,
   isValidStation,
@@ -35,13 +36,27 @@ function isSearchCandidate(value: unknown): value is SearchCandidate {
   );
 }
 
+/** 座標は駅 ID から戻せるので、下書きには残さない。 */
+function withoutCoordinates(origin: OriginChoice | null): OriginChoice | null {
+  if (origin?.type !== "station") return origin;
+  return { type: "station", stationId: origin.stationId, label: origin.label };
+}
+
+function withCoordinates(origin: OriginChoice): OriginChoice {
+  if (origin.type !== "station") return origin;
+  const station = decodeHeartRailsStationId(origin.stationId);
+  return station
+    ? { ...origin, latitude: station.latitude, longitude: station.longitude }
+    : origin;
+}
+
 /** sessionStorage が使えない、または中身が壊れているときは、下書きがないものとして扱う。 */
 export function loadSearchFormDraft(): SearchFormDraft | null {
   try {
     const parsed: unknown = JSON.parse(window.sessionStorage.getItem(STORAGE_KEY) ?? "null");
     if (!isRecord(parsed)) return null;
     return {
-      origin: isOriginChoice(parsed.origin) ? parsed.origin : null,
+      origin: isOriginChoice(parsed.origin) ? withCoordinates(parsed.origin) : null,
       destination: isSearchCandidate(parsed.destination) ? parsed.destination : null,
       mode: isRouteMode(parsed.mode) ? parsed.mode : "easy",
     };
@@ -52,7 +67,7 @@ export function loadSearchFormDraft(): SearchFormDraft | null {
 
 export function saveSearchFormDraft(draft: SearchFormDraft): void {
   try {
-    window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(draft));
+    window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ ...draft, origin: withoutCoordinates(draft.origin) }));
   } catch {
     // 下書きを残せなくても検索はできる。
   }

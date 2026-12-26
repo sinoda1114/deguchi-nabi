@@ -14,7 +14,7 @@ export type StationSearchResult =
 export function useStationSearch(query: string): StationSearchResult | null {
   const trimmed = query.trim();
   const debounced = useDebouncedValue(trimmed, 250);
-  const [result, setResult] = useState<StationSearchResult | null>(null);
+  const [latest, setLatest] = useState<{ query: string; result: StationSearchResult } | null>(null);
 
   useEffect(() => {
     if (!debounced) return;
@@ -28,13 +28,14 @@ export function useStationSearch(query: string): StationSearchResult | null {
         kind: "failed",
         message: searchFailureMessage(error),
       }))
-      .then((next) => {
-        if (!cancelled) setResult(next);
+      .then((result) => {
+        if (!cancelled) setLatest({ query: debounced, result });
       });
     return () => {
       cancelled = true;
     };
   }, [debounced]);
 
-  return trimmed ? result : null;
+  // 入力を変えた後に、前の検索の候補を選べないようにする。
+  return trimmed && latest?.query === trimmed ? latest.result : null;
 }

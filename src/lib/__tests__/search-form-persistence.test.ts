@@ -33,6 +33,23 @@ describe("saveSearchFormDraft / loadSearchFormDraft", () => {
     expect(loadSearchFormDraft()).toEqual(DRAFT);
   });
 
+  test("出発駅の座標は保存せず、復元のときに駅 ID から戻す", () => {
+    const stationId = `hr_${encodeURIComponent("横浜")}_139.6199_35.4658`;
+    const origin = { type: "station" as const, stationId, label: "横浜駅" };
+    saveSearchFormDraft({
+      ...DRAFT,
+      origin: { ...origin, latitude: 35.4658, longitude: 139.6199 },
+      destination: null,
+    });
+
+    expect(JSON.stringify({ ...window.sessionStorage })).not.toContain("latitude");
+    expect(loadSearchFormDraft()?.origin).toEqual({
+      ...origin,
+      latitude: 35.4658,
+      longitude: 139.6199,
+    });
+  });
+
   test("未保存の場合は null を返す", () => {
     expect(loadSearchFormDraft()).toBeNull();
   });
