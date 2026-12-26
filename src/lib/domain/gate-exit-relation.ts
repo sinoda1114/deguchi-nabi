@@ -44,6 +44,9 @@ export const GATE_EQUALS_EXIT_INSTRUCTION = "この改札が出口です。改�
 export const EXIT_UNKNOWN_SOFT_INSTRUCTION =
   "出口名は確認できません。改札を出て目的地へ向かってください。";
 export const EXIT_UNKNOWN_HARD_INSTRUCTION = "出口は確認できません。";
+export const CONNECTION_UNVERIFIED_LABEL = "改札とのつながりは未確認";
+export const CONNECTION_UNVERIFIED_NOTICE =
+  "改札とのつながりは未確認です。現地の案内表示でご確認ください。";
 export const EXIT_UNKNOWN_SOFT_LABEL = "出口名は未確認";
 
 // HeartRails の市営地下鉄は「横浜市ブルーライン」「名古屋市東山線」のように
@@ -130,6 +133,8 @@ export function exitPresentationFor(
     exitNames: readonly string[];
     gateNames: readonly string[];
     exitIsAlternatives: boolean;
+    /** 改札と出口のつながりが未確認のとき true。 */
+    connectionUnverified?: boolean;
     directionLabel: string | null;
   }
 ): ExitPresentation {
@@ -138,12 +143,15 @@ export function exitPresentationFor(
       return {
         instruction: input.exitIsAlternatives
           ? `利用できる出口: ${input.exitNames.join(" / ")}(いずれか。現地の案内表示でご確認ください)。`
-          : `${input.exitNames[0]}から出てください。`,
+          : `${input.exitNames[0]}から出てください。${
+              input.connectionUnverified ? CONNECTION_UNVERIFIED_NOTICE : ""
+            }`,
         recommendedExit: input.exitIsAlternatives
           ? `${input.exitNames.join(" / ")}(いずれか)`
           : (input.exitNames[0] ?? "確認できません"),
         keyExitPhrase: `${input.exitNames.join(" / ")}へ`,
         overviewPrimary: input.exitNames.join(" / "),
+        overviewSecondary: input.connectionUnverified ? CONNECTION_UNVERIFIED_LABEL : undefined,
       };
     case "gate_equals_exit":
       return {

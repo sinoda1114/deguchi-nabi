@@ -1,8 +1,8 @@
 import type { FacilityRecommendation, NamedFacility } from "@/lib/domain/facility-recommendation";
 import type { Coordinates, StationFacility } from "@/lib/domain/station";
 import { haversineMeters } from "@/lib/geo/haversine";
-import { isScoringBothHit } from "@/lib/eval/both-hit";
-import { resolveExitRecommendation } from "@/lib/services/facility-coordinate-selection";
+import { linkedGateForExit, resolveExitRecommendation } from "@/lib/services/facility-coordinate-selection";
+import { pairByConnectedName } from "@/lib/services/gate-exit-connection";
 
 /** 到着駅中心からこれより遠い地図出口は当該駅の出口として扱わない(隣駅入口の混入防止)。 */
 export const MAX_MAP_EXIT_DISTANCE_FROM_CENTER_M = 250;
@@ -16,21 +16,20 @@ function toNamed(facility: StationFacility): NamedFacility {
   };
 }
 
+export function isNearStationCenter(coordinates: Coordinates, stationCenter: Coordinates): boolean {
+  return (
+    haversineMeters(stationCenter.lat, stationCenter.lng, coordinates.lat, coordinates.lng) <=
+    MAX_MAP_EXIT_DISTANCE_FROM_CENTER_M
+  );
+}
+
 export function filterFacilitiesNearStationCenter(
   facilities: readonly StationFacility[],
   stationCenter: Coordinates
 ): StationFacility[] {
   return facilities.filter((facility) => {
     if (facility.facilityType !== "exit") return true;
-    if (!facility.coordinates) return false;
-    return (
-      haversineMeters(
-        stationCenter.lat,
-        stationCenter.lng,
-        facility.coordinates.lat,
-        facility.coordinates.lng
-      ) <= MAX_MAP_EXIT_DISTANCE_FROM_CENTER_M
-    );
+    return facility.coordinates !== null && isNearStationCenter(facility.coordinates, stationCenter);
   });
 }
 
@@ -51,15 +50,13 @@ export function pairConfirmedGateWithMapExit(
   const provenance = exitRec.exit.provenance ?? "ai_inferred";
   if (provenance !== "map_estimate" && provenance !== "surveyed") return null;
 
-  const recommendation: FacilityRecommendation = {
-    state: "confirmed",
-    pair: {
-      gate,
-      exit: toNamed(exitRec.exit),
-      reason: "改札は案内確定、出口は公的地図データで目的地方角と一致",
-    },
-  };
-  return isScoringBothHit(recommendation) ? recommendation : null;
+  return pairByConnectedName({
+    gate,
+    exit: toNamed(exitRec.exit),
+    expectedName: gate.name,
+    connectedName: linkedGateForExit(scoped, exitRec.exit)?.name ?? null,
+    reason: "改札は案内確定、出口は公的地図データで目的地方角と一致",
+  });
 }
 
 export function countKnownSeparateExits(
