@@ -1,8 +1,5 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { createClient } from "@libsql/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { openTursoTestDb, type TursoTestDb } from "@/test-support/turso-test-db";
 import { addFavorite, listFavorites, removeFavorite } from "../favorite-repository";
 import { createFeedback, listFeedback, updateFeedbackStatus } from "../feedback-repository";
 import { addHistoryEntry, listHistory, removeHistoryEntry } from "../history-repository";
@@ -41,27 +38,20 @@ const REPORT = {
 };
 
 describe.each(["Turso", "ローカルJSON"])("会員データの保存(%s)", (backend) => {
-  let tempDir: string;
+  let testDb: TursoTestDb | null = null;
 
   beforeEach(async () => {
-    tempDir = mkdtempSync(join(tmpdir(), "user-data-"));
     localCollections.current = {};
     vi.stubEnv("VERCEL_ENV", "");
-    const env = backend === "Turso" ? "test" : "";
-    vi.stubEnv("TURSO_DATABASE_URL", env);
-    vi.stubEnv("TURSO_AUTH_TOKEN", env);
-    if (backend === "Turso") {
-      const client = createClient({ url: `file:${join(tempDir, "test.db")}` });
-      await client.executeMultiple(readFileSync("src/lib/store/turso-schema.sql", "utf-8"));
-      globalThis.__tursoClient = client;
-    }
+    vi.stubEnv("TURSO_DATABASE_URL", "");
+    vi.stubEnv("TURSO_AUTH_TOKEN", "");
+    if (backend === "Turso") testDb = await openTursoTestDb();
   });
 
   afterEach(() => {
-    globalThis.__tursoClient?.close();
-    globalThis.__tursoClient = undefined;
+    testDb?.dispose();
+    testDb = null;
     vi.unstubAllEnvs();
-    rmSync(tempDir, { recursive: true, force: true });
   });
 
   test("同じメールアドレスを同時に登録しても1人だけが成功する", async () => {

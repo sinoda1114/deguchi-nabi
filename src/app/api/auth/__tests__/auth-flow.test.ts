@@ -1,9 +1,6 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { createClient } from "@libsql/client";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { openTursoTestDb, type TursoTestDb } from "@/test-support/turso-test-db";
 
 const cookieJar = vi.hoisted(() => new Map<string, string>());
 const localFiles = vi.hoisted(() => ({
@@ -47,22 +44,15 @@ function post(body: unknown): NextRequest {
 
 const adminRequest = () => new NextRequest("http://localhost/api/admin/feedback");
 
-let tempDir: string;
+let testDb: TursoTestDb | null = null;
 
 async function useDeployedEnvironment({ schemaApplied }: { schemaApplied: boolean }) {
   localFiles.readOnly = true;
   vi.stubEnv("VERCEL_ENV", "production");
-  vi.stubEnv("TURSO_DATABASE_URL", "libsql://test.invalid");
-  vi.stubEnv("TURSO_AUTH_TOKEN", "test");
-  const client = createClient({ url: `file:${join(tempDir, "test.db")}` });
-  if (schemaApplied) {
-    await client.executeMultiple(readFileSync("src/lib/store/turso-schema.sql", "utf-8"));
-  }
-  globalThis.__tursoClient = client;
+  testDb = await openTursoTestDb({ schemaApplied });
 }
 
 beforeEach(() => {
-  tempDir = mkdtempSync(join(tmpdir(), "auth-flow-"));
   cookieJar.clear();
   localFiles.readOnly = false;
   localFiles.collections = {};
@@ -72,11 +62,10 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  globalThis.__tursoClient?.close();
-  globalThis.__tursoClient = undefined;
+  testDb?.dispose();
+  testDb = null;
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
-  rmSync(tempDir, { recursive: true, force: true });
 });
 
 describe("会員登録とログイン", () => {
