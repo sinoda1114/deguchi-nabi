@@ -27,6 +27,15 @@ describe("RouteModeSelector", () => {
     expect(link?.getAttribute("href")).toBe("https://www.ecomo-rakuraku.jp/ja");
   });
 
+  test("選んだときに読み上げられるよう、読み上げ領域は空のまま最初から置いておく", () => {
+    const before = render("easy").querySelector('[role="status"]');
+    expect(before).not.toBeNull();
+    expect(before?.textContent).toBe("");
+
+    const after = render("accessible").querySelector('[role="status"]');
+    expect(after?.textContent).toContain("らくらくおでかけネット");
+  });
+
   test("ほかのモードでは外部サイトを紹介しない", () => {
     expect(render("easy").querySelector("a")).toBeNull();
     expect(render("fastest").querySelector("a")).toBeNull();

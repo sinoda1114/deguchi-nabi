@@ -49,20 +49,22 @@ export function RouteModeSelector({ value, onChange }: RouteModeSelectorProps) {
           );
         })}
       </div>
-      {value === "accessible" ? (
-        <p role="status" className="mt-2 text-xs text-[var(--foreground-muted)]">
-          段差やエレベーターの有無を確かめられる情報がないため、バリアフリー経路は案内できません。段差のない経路は、外部サイトの
-          <a
-            href="https://www.ecomo-rakuraku.jp/ja"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-bold text-[var(--accent)] underline"
-          >
-            らくらくおでかけネット
-          </a>
-          で検索できます。
-        </p>
-      ) : null}
+      <div role="status">
+        {value === "accessible" ? (
+          <p className="mt-2 text-xs text-[var(--foreground-muted)]">
+            段差やエレベーターの有無を確かめられる情報がないため、バリアフリー経路は案内できません。段差のない経路は、外部サイトの
+            <a
+              href="https://www.ecomo-rakuraku.jp/ja"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-bold text-[var(--accent)] underline"
+            >
+              らくらくおでかけネット
+            </a>
+            で検索できます。
+          </p>
+        ) : null}
+      </div>
     </>
   );
 }
