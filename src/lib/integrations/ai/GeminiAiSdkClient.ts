@@ -1,29 +1,7 @@
 import { createGoogle } from "@ai-sdk/google";
 import { generateObject, generateText, jsonSchema } from "ai";
-import * as aiModuleStatic from "ai";
 import { scheduleLangfuseFlush } from "./langfuse-flush";
 import type { OutputTokenBudget } from "./output-token-budget";
-
-declare global {
-  var __diagAiModuleRegisterTelemetryRef: unknown;
-}
-
-/**
- * [DIAG2] instrumentation.tsが動的import("ai")で取得したモジュールと、
- * このファイルが静的importした"ai"モジュールが、Next.js/Turbopackの
- * バンドル分割によって別インスタンスになっていないかを確認する一時的な
- * 診断コード。registerTelemetryが登録された"ai"モジュールインスタンスと、
- * 実際にgenerateObject/generateTextを呼び出す"ai"モジュールインスタンスが
- * 食い違っていると、telemetryイベントの購読者が実際の呼び出しに
- * 気づけずスパンが1件も生成されない可能性がある。
- */
-function diagLogAiModuleIdentity(): void {
-  const stored = globalThis.__diagAiModuleRegisterTelemetryRef;
-  console.log(
-    "[DIAG2] GeminiAiSdkClient.ts: static ai module registerTelemetry === instrumentation.ts stored ref?",
-    stored !== undefined ? stored === aiModuleStatic.registerTelemetry : "NOT_YET_REGISTERED"
-  );
-}
 
 const REQUEST_TIMEOUT_MS = 15000;
 // Google Search Grounding は実際にWeb検索を行うため、単発の構造化生成より大幅に時間がかかる
@@ -102,7 +80,6 @@ export async function searchAndGenerateStructuredContent<T>(
   budget: OutputTokenBudget,
   searchTimeoutMs: number = SEARCH_REQUEST_TIMEOUT_MS
 ): Promise<T | null> {
-  diagLogAiModuleIdentity();
   try {
     const google = googleProvider(apiKey);
 

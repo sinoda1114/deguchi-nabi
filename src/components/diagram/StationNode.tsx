@@ -44,9 +44,7 @@ export function StationNode({
           </span>
         ) : null}
         {stepLabel ? (
-          <span className="text-xs font-bold" style={{ color: accent }}>
-            {stepLabel}
-          </span>
+          <span className="text-xs font-bold text-[var(--foreground-muted)]">{stepLabel}</span>
         ) : null}
         <span className="font-bold text-[var(--foreground)]">{name}</span>
       </div>

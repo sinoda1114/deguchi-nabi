@@ -89,6 +89,7 @@ export function FeedbackForm({ routeGuideId }: FeedbackFormProps) {
           対象のステップ・箇所
         </label>
         <Input
+          fullWidth
           value={targetEntity}
           onChange={(e) => setTargetEntity(e.target.value)}
           placeholder="例: 渋谷駅 B5出口"
@@ -101,6 +102,7 @@ export function FeedbackForm({ routeGuideId }: FeedbackFormProps) {
           現在表示されている情報(任意)
         </label>
         <Input
+          fullWidth
           value={reportedValue}
           onChange={(e) => setReportedValue(e.target.value)}
           aria-label="現在表示されている情報"
@@ -112,6 +114,7 @@ export function FeedbackForm({ routeGuideId }: FeedbackFormProps) {
           正しいと思う情報(任意)
         </label>
         <Input
+          fullWidth
           value={suggestedValue}
           onChange={(e) => setSuggestedValue(e.target.value)}
           aria-label="正しいと思う情報"
@@ -119,10 +122,14 @@ export function FeedbackForm({ routeGuideId }: FeedbackFormProps) {
       </div>
 
       <div>
-        <label className="mb-1 block text-xs font-bold text-[var(--foreground-muted)]">
+        <label
+          htmlFor="feedback-comment"
+          className="mb-1 block text-xs font-bold text-[var(--foreground-muted)]"
+        >
           コメント(任意)
         </label>
         <textarea
+          id="feedback-comment"
           value={comment}
           onChange={(e) => setComment(e.target.value)}
           rows={3}

@@ -36,6 +36,7 @@ export function StationSearchInput({
   return (
     <div ref={containerRef} className="relative">
       <Input
+        fullWidth
         type="text"
         value={text}
         placeholder={placeholder}

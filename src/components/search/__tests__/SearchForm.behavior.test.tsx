@@ -276,8 +276,9 @@ describe("SearchForm の下書き", () => {
 
     const mismatches = await reload();
 
-    const selected = [...container.querySelectorAll('[aria-checked="true"], [aria-pressed="true"]')];
-    expect(selected.map((e) => e.textContent).join()).toContain("最短");
+    expect(container.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.value).toBe(
+      "fastest"
+    );
     expect(container.querySelector<HTMLInputElement>('input[aria-label="目的地"]')?.value).toBe(
       NAGOYA.stationName
     );

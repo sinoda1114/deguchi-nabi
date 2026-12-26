@@ -12,12 +12,22 @@ function render(value: RouteMode) {
 
 describe("RouteModeSelector", () => {
   test("バリアフリーは選ぶ前から案内できないと分かる", () => {
-    const button = [...render("easy").querySelectorAll("button")].find((b) =>
+    const option = [...render("easy").querySelectorAll("label")].find((b) =>
       b.textContent?.includes("バリアフリー")
     );
 
-    expect(button?.textContent).toContain("現在は案内できません");
-    expect(button?.textContent).not.toContain("エレベーター等を優先");
+    expect(option?.textContent).toContain("現在は案内できません");
+    expect(option?.textContent).not.toContain("エレベーター等を優先");
+  });
+
+  test("矢印キーで選べるよう、同じ名前のラジオボタンにする", () => {
+    const radios = [...render("easy").querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+    expect(radios.map((r) => [r.value, r.checked])).toEqual([
+      ["fastest", false],
+      ["easy", true],
+      ["accessible", false],
+    ]);
+    expect(new Set(radios.map((r) => r.name)).size).toBe(1);
   });
 
   test("バリアフリーを選ぶと、段差のない経路を検索できる外部サイトを紹介する", () => {

@@ -170,6 +170,7 @@ export function DestinationField({
           (チップ列を後ろに回しても候補ドロップダウンの absolute 位置には影響しない。
           static position はこの要素より前の兄弟要素の高さで決まるため)。 */}
       <Input
+        fullWidth
         type="text"
         value={value ? candidateLabel(value) : query}
         placeholder="駅名・施設名・店舗名・住所"

@@ -5,8 +5,6 @@ const css = (family) =>
   `@font-face { font-family: '${family}'; font-style: normal; font-weight: 400; src: local('${family}'); }`;
 
 module.exports = {
-  "https://fonts.googleapis.com/css2?family=Geist+Mono:wght@100..900&display=swap":
-    css("Geist Mono"),
-  "https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&display=swap":
+  "https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@100..900&display=swap":
     css("Noto Sans JP"),
 };

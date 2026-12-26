@@ -52,6 +52,7 @@ export function AuthForm() {
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-3">
         <Input
+          fullWidth
           type="email"
           required
           value={email}
@@ -60,6 +61,7 @@ export function AuthForm() {
           aria-label="メールアドレス"
         />
         <Input
+          fullWidth
           type="password"
           required
           minLength={8}
