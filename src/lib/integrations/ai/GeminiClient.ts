@@ -1,4 +1,5 @@
 import type { OutputTokenBudget } from "./output-token-budget";
+import { searchTimeoutWithinDeadline } from "./search-deadline";
 
 const REQUEST_TIMEOUT_MS = 15000;
 // Google Search Grounding は実際にWeb検索を行うため、単発の構造化生成より大幅に時間がかかる
@@ -59,6 +60,21 @@ async function callGemini(
   }
 }
 
+/** 検索フェーズの呼び出し。リクエスト全体の期限に間に合わないときは呼ばずに null を返す。 */
+async function callGeminiSearch(
+  apiKey: string,
+  model: string,
+  body: object,
+  timeoutMs: number
+): Promise<GeminiCandidate | null> {
+  const allowedMs = searchTimeoutWithinDeadline(timeoutMs, REQUEST_TIMEOUT_MS);
+  if (allowedMs === null) {
+    console.info("[gemini]", { event: "gemini_search_skipped_deadline", model });
+    return null;
+  }
+  return callGemini(apiKey, model, body, allowedMs);
+}
+
 /**
  * Gemini APIでJSON構造化出力を生成する薄いラッパー。
  * 号車・改札・出口の下書き生成に使う(結果は confidence: low 固定で扱うこと。
@@ -114,7 +130,7 @@ export async function searchAndGenerateStructuredContent<T>(
   budget: OutputTokenBudget,
   searchTimeoutMs: number = SEARCH_REQUEST_TIMEOUT_MS
 ): Promise<T | null> {
-  const searchCandidate = await callGemini(
+  const searchCandidate = await callGeminiSearch(
     apiKey,
     model,
     {
@@ -163,7 +179,7 @@ export async function searchAndGenerateStructuredContentWithSearchText<T>(
   budget: OutputTokenBudget,
   searchTimeoutMs: number = SEARCH_REQUEST_TIMEOUT_MS
 ): Promise<{ data: T; searchText: string } | null> {
-  const searchCandidate = await callGemini(
+  const searchCandidate = await callGeminiSearch(
     apiKey,
     model,
     {
@@ -225,7 +241,7 @@ export async function searchAndGenerateStructuredContentWithImage<T>(
   model: string,
   budget: OutputTokenBudget
 ): Promise<T | null> {
-  const searchCandidate = await callGemini(
+  const searchCandidate = await callGeminiSearch(
     apiKey,
     model,
     {

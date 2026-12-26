@@ -212,13 +212,14 @@ describe("検索1回の所要時間", () => {
       vi.spyOn(console, method).mockImplementation(() => {});
     }
     vi.spyOn(placeProvider, "getPlace").mockImplementation(async (placeId) => ({
-      placeId,
+      destinationId: placeId,
       name: `テスト店${placeId}`,
+      category: "shop",
       address: "",
       latitude: 35.467,
       longitude: 139.6245,
       nearestStationCandidates: [YOKOHAMA],
-    }) as Awaited<ReturnType<typeof placeProvider.getPlace>>);
+    }));
   });
 
   afterEach(() => {

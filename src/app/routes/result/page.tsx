@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { headers } from "next/headers";
 import { getSessionUser } from "@/lib/auth/session";
 import { routeProvider } from "@/lib/integrations";
+import { searchDeadlineFromNow } from "@/lib/integrations/ai/search-deadline";
 import { unavailableModeReason } from "@/lib/services/route-search";
 import { parseRouteSearchQuery, routeSearchQueryToParams } from "@/lib/services/route-search-query";
 import { checkResultAccess } from "@/lib/turnstile/result-pass";
@@ -17,20 +18,9 @@ import {
   SEARCH_UNAVAILABLE_MESSAGE,
 } from "@/lib/rate-limit/ip-rate-limit";
 
-// buildTrainSegments/buildTransferAndExitSegments(RouteResultBody内)は
-// /api/routes/search と同じGemini Search Groundingパターンを使いうる。
-// Suspense配下でストリーミングしていても、Functionはレンダリング完了まで
-// 生き続けるため、プラットフォームのデフォルト実行時間上限では打ち切られ、
-// ページが「途中で固まる」ように見える。
-//
-// 通常ケース(easy/fastestモードかつ統合生成成功)は経路自体のAI生成(最大70秒)
-// と到着駅の統合生成(改札・出口・乗車位置・徒歩ルート、検索90秒+抽出15秒=
-// 最大105秒。2026-07-20 fix/unified-guide-exit-first-derivationで依存関係を
-// 明示する指示追加によりプロンプトが長くなり、標準の55秒ではTimeoutErrorを
-// 確認したため延長)が直列実行され合算で最大175秒かかりうる。統合生成を
-// 試みたが出口を確認できなかった場合のみ、乗車位置の独立生成(最大70秒)が
-// 追加で直列に走り最大245秒かかりうる。/api/routes/search/route.ts と
-// 同じ理由・同じ上限に揃える(Issue #68)。
+// Suspense 配下でストリーミングしていても、Function はレンダリング完了まで生き続ける。
+// 上限で打ち切られると画面が途中で固まるため、/api/routes/search/route.ts と同じ上限と
+// 同じ期限(search-deadline.ts)に揃える(Issue #68)。
 export const maxDuration = 290;
 
 interface ResultPageProps {
@@ -54,6 +44,7 @@ interface ResultPageProps {
  * (「検索画面が長い」というユーザーフィードバックに基づく)。
  */
 export default async function RouteResultPage({ searchParams }: ResultPageProps) {
+  const searchDeadline = searchDeadlineFromNow();
   const params = await searchParams;
   const user = await getSessionUser();
 
@@ -110,7 +101,13 @@ export default async function RouteResultPage({ searchParams }: ResultPageProps)
     <div className="flex flex-1 flex-col">
       <AppHeader user={user} />
       <Suspense fallback={<RouteResultBodySkeleton mode={mode} />}>
-        <RouteResultBody origin={origin} destination={destination} mode={mode} user={user} />
+        <RouteResultBody
+          origin={origin}
+          destination={destination}
+          mode={mode}
+          user={user}
+          searchDeadline={searchDeadline}
+        />
       </Suspense>
     </div>
   );
