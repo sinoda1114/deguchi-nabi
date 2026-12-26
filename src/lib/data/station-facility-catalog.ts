@@ -113,6 +113,43 @@ export const STATION_FACILITY_CATALOG: readonly CatalogStation[] = [
   },
 ];
 
+export interface ArrivalLineGroup {
+  label: string;
+  pattern: RegExp;
+}
+
+const JR_LINES: ArrivalLineGroup = {
+  label: "JR線",
+  pattern: /JR|山手|埼京|湘南新宿|成田エクスプレス/,
+};
+const TOKYU_METRO_LINES: ArrivalLineGroup = {
+  label: "東急東横線・東急田園都市線・東京メトロ半蔵門線・東京メトロ副都心線",
+  pattern: /東急|東横|田園都市|半蔵門|副都心/,
+};
+const ARRIVAL_LINE_GROUPS: readonly ArrivalLineGroup[] = [JR_LINES, TOKYU_METRO_LINES];
+
+/**
+ * 収録改札が、どの路線の改札かを公式資料で確認できたもの。
+ * 載っていない改札（ヒカリエ改札・宮益坂改札）は、同じ名前の改札が公式の案内に見つからない。
+ * JR: https://www.jreast.co.jp/estation/station/info.aspx?StationCD=808
+ * 東急・東京メトロ: https://www.tokyu.co.jp/railway/station_map/pdf/ty01-shibuya_2.pdf
+ */
+const CONFIRMED_GATE_LINES: Readonly<Record<string, ArrivalLineGroup>> = {
+  cat_shibuya_dogenzaka_gate: TOKYU_METRO_LINES,
+  cat_shibuya_hachiko_gate: JR_LINES,
+};
+
+export function confirmedGateLineGroup(gateFacilityId: string): ArrivalLineGroup | null {
+  return CONFIRMED_GATE_LINES[gateFacilityId] ?? null;
+}
+
+/** 路線名が複数の会社にまたがる・どれにも当たらないときは、改札を決められないので false。 */
+export function isArrivalLineInGroup(line: string | null, group: ArrivalLineGroup): boolean {
+  const normalized = (line ?? "").normalize("NFKC");
+  const matched = ARRIVAL_LINE_GROUPS.filter(({ pattern }) => pattern.test(normalized));
+  return matched.length === 1 && matched[0] === group;
+}
+
 export function normalizeStationName(name: string): string {
   const trimmed = name.normalize("NFKC").trim();
   return trimmed.endsWith("駅") ? trimmed.slice(0, -1) : trimmed;

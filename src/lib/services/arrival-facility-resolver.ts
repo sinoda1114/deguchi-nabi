@@ -23,6 +23,8 @@ export interface ArrivalFacilityResolveInput {
   stationId: string;
   stationName: string;
   stationCoordinates: Coordinates | null;
+  /** 到着駅に着く最後の路線。 */
+  arrivalLine: string | null;
   destinationHint: string | null;
   destinationCoordinates: Coordinates | null;
   geminiApiKey: string;
@@ -49,6 +51,7 @@ function catalogResolveInput(
     stationId: input.stationId,
     stationCoordinates,
     destinationCoordinates: input.destinationCoordinates,
+    arrivalLine: input.arrivalLine,
     facilities: [...facilities],
   };
 }
