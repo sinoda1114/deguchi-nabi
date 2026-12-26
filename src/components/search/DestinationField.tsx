@@ -33,6 +33,10 @@ export function candidateKey(candidate: SearchCandidate): string {
     : `place:${candidate.destination.destinationId}`;
 }
 
+function isSearchRefused(error: unknown): error is ApiError {
+  return error instanceof ApiError && (error.status === 429 || error.status === 503);
+}
+
 export function DestinationField({
   user,
   favoriteDestinations,
@@ -43,6 +47,7 @@ export function DestinationField({
   const [query, setQuery] = useState("");
   const debouncedQuery = useDebouncedValue(query, 250);
   const [candidates, setCandidates] = useState<SearchCandidate[]>([]);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [favorites, setFavorites] = useState(favoriteDestinations);
   const [savingKey, setSavingKey] = useState<string | null>(null);
@@ -60,10 +65,14 @@ export function DestinationField({
     }
     apiFetch<{ candidates: SearchCandidate[] }>(`/api/places/search?${params.toString()}`)
       .then((res) => {
-        if (!cancelled) setCandidates(res.candidates);
+        if (cancelled) return;
+        setCandidates(res.candidates);
+        setSearchError(null);
       })
-      .catch(() => {
-        if (!cancelled) setCandidates([]);
+      .catch((error) => {
+        if (cancelled) return;
+        setCandidates([]);
+        setSearchError(isSearchRefused(error) ? error.message : null);
       });
     return () => {
       cancelled = true;
@@ -200,6 +209,12 @@ export function DestinationField({
 
       {/* 選択確定前の候補一覧からの星クリックでも失敗しうるため、value有無に関わらず表示する */}
       {saveError ? <p className="mt-1 text-xs text-[var(--danger)]">{saveError}</p> : null}
+
+      {searchError && !value && query.trim().length > 0 ? (
+        <p role="alert" className="mt-1 text-xs text-[var(--danger)]">
+          {searchError}
+        </p>
+      ) : null}
 
       {open && !value && query.trim().length > 0 && candidates.length > 0 ? (
         <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] shadow-lg">

@@ -1,4 +1,11 @@
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number
+  ) {
+    super(message);
+  }
+}
 
 export async function apiFetch<T>(
   input: string,
@@ -10,7 +17,7 @@ export async function apiFetch<T>(
   });
   const body = await res.json().catch(() => null);
   if (!res.ok) {
-    throw new ApiError(body?.error ?? `リクエストに失敗しました (${res.status})`);
+    throw new ApiError(body?.error ?? `リクエストに失敗しました (${res.status})`, res.status);
   }
   return body as T;
 }
