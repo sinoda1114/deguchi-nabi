@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createUser } from "@/lib/store/user-repository";
 import { createSession } from "@/lib/auth/session";
+import { CROSS_SITE_MESSAGE, isCrossSiteRequest } from "@/lib/auth/same-origin";
 import { isValidEmail, normalizeEmail } from "@/lib/auth/email";
 import {
   AUTH_RATE_LIMITED_MESSAGE,
@@ -12,6 +13,10 @@ const REGISTER_UNAVAILABLE_MESSAGE =
   "現在、会員登録を利用できません。しばらく待ってから再度お試しください。";
 
 export async function POST(req: NextRequest) {
+  if (isCrossSiteRequest(req.headers)) {
+    return NextResponse.json({ error: CROSS_SITE_MESSAGE }, { status: 403 });
+  }
+
   const body = await req.json().catch(() => null);
   const email = normalizeEmail(body?.email);
   const password = typeof body?.password === "string" ? body.password : "";

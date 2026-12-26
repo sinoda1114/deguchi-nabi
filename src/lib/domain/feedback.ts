@@ -17,6 +17,9 @@ export const FEEDBACK_CATEGORY_LABEL: Record<FeedbackCategory, string> = {
   other: "その他",
 };
 
+export const FEEDBACK_TEXT_MAX_LENGTH = 200;
+export const FEEDBACK_COMMENT_MAX_LENGTH = 2000;
+
 export type FeedbackStatus =
   | "received"
   | "under_review"

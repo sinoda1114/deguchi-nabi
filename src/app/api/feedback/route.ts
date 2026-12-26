@@ -2,7 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { memberApi } from "@/lib/auth/member-api";
 import { getSessionUser } from "@/lib/auth/session";
 import { createFeedback } from "@/lib/store/feedback-repository";
-import type { FeedbackCategory } from "@/lib/domain/feedback";
+import {
+  FEEDBACK_COMMENT_MAX_LENGTH,
+  FEEDBACK_TEXT_MAX_LENGTH,
+  type FeedbackCategory,
+} from "@/lib/domain/feedback";
+import { ROUTE_GUIDE_ID_MAX_LENGTH } from "@/lib/services/route-search-query";
 
 const VALID_CATEGORIES: FeedbackCategory[] = [
   "wrong_car",
@@ -27,6 +32,23 @@ export const POST = memberApi(async (req: NextRequest) => {
 
   if (!routeGuideId || !category || !targetEntity) {
     return NextResponse.json({ error: "報告に必要な情報が不足しています" }, { status: 400 });
+  }
+
+  const isTooLong = (value: unknown, maxLength: number) =>
+    typeof value === "string" && value.length > maxLength;
+  if (
+    isTooLong(routeGuideId, ROUTE_GUIDE_ID_MAX_LENGTH) ||
+    [targetEntity, body.reportedValue, body.suggestedValue].some((value) =>
+      isTooLong(value, FEEDBACK_TEXT_MAX_LENGTH)
+    ) ||
+    isTooLong(body.comment, FEEDBACK_COMMENT_MAX_LENGTH)
+  ) {
+    return NextResponse.json(
+      {
+        error: `コメントは${FEEDBACK_COMMENT_MAX_LENGTH}文字、ほかの欄は${FEEDBACK_TEXT_MAX_LENGTH}文字以内で入力してください`,
+      },
+      { status: 400 }
+    );
   }
 
   const feedback = await createFeedback({

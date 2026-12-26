@@ -118,11 +118,21 @@ PRIVATE_BLOCK_LIST.addSubnet("100.64.0.0", 10, "ipv4"); // CGNAT(RFC 6598)
 PRIVATE_BLOCK_LIST.addSubnet("127.0.0.0", 8, "ipv4");
 PRIVATE_BLOCK_LIST.addSubnet("169.254.0.0", 16, "ipv4");
 PRIVATE_BLOCK_LIST.addSubnet("172.16.0.0", 12, "ipv4");
+PRIVATE_BLOCK_LIST.addSubnet("192.0.0.0", 24, "ipv4"); // IETF 予約(RFC 6890)
+PRIVATE_BLOCK_LIST.addSubnet("192.0.2.0", 24, "ipv4"); // 文書用(RFC 5737)
+PRIVATE_BLOCK_LIST.addSubnet("192.88.99.0", 24, "ipv4"); // 6to4 中継(RFC 7526)
 PRIVATE_BLOCK_LIST.addSubnet("192.168.0.0", 16, "ipv4");
+PRIVATE_BLOCK_LIST.addSubnet("198.18.0.0", 15, "ipv4"); // 性能試験用(RFC 2544)
+PRIVATE_BLOCK_LIST.addSubnet("198.51.100.0", 24, "ipv4"); // 文書用(RFC 5737)
+PRIVATE_BLOCK_LIST.addSubnet("203.0.113.0", 24, "ipv4"); // 文書用(RFC 5737)
 PRIVATE_BLOCK_LIST.addSubnet("224.0.0.0", 4, "ipv4"); // multicast
 PRIVATE_BLOCK_LIST.addSubnet("240.0.0.0", 4, "ipv4"); // reserved + broadcast
-PRIVATE_BLOCK_LIST.addAddress("::1", "ipv6");
-PRIVATE_BLOCK_LIST.addAddress("::", "ipv6");
+PRIVATE_BLOCK_LIST.addSubnet("::", 96, "ipv6"); // ::、::1、IPv4 互換アドレス(RFC 4291)
+PRIVATE_BLOCK_LIST.addSubnet("::ffff:0:0:0", 96, "ipv6"); // SIIT(RFC 7915)
+PRIVATE_BLOCK_LIST.addSubnet("100::", 64, "ipv6"); // 破棄用(RFC 6666)
+PRIVATE_BLOCK_LIST.addSubnet("2001::", 32, "ipv6"); // Teredo(RFC 4380)
+PRIVATE_BLOCK_LIST.addSubnet("2001:db8::", 32, "ipv6"); // 文書用(RFC 3849)
+PRIVATE_BLOCK_LIST.addSubnet("fec0::", 10, "ipv6"); // site-local(RFC 3879 で廃止)
 PRIVATE_BLOCK_LIST.addSubnet("fc00::", 7, "ipv6"); // unique-local
 PRIVATE_BLOCK_LIST.addSubnet("fe80::", 10, "ipv6"); // link-local
 PRIVATE_BLOCK_LIST.addSubnet("ff00::", 8, "ipv6"); // multicast

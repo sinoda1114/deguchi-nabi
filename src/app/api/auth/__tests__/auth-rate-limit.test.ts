@@ -141,4 +141,15 @@ describe("ログインと会員登録の回数制限", () => {
     }
     expect(passwordHashing.count).toBe(0);
   });
+
+  test("未登録のメールアドレスでも、登録済みと同じ回数だけパスワードを計算する", async () => {
+    await wrongLogin(ATTACKER_IP);
+    const registered = passwordHashing.count;
+    passwordHashing.count = 0;
+
+    const res = await login(post(ATTACKER_IP, { email: "nobody@example.com", password: "x" }));
+
+    expect(res.status).toBe(401);
+    expect(passwordHashing.count).toBe(registered);
+  });
 });

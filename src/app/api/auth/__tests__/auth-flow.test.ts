@@ -76,7 +76,7 @@ describe("会員登録とログイン", () => {
     expect(registered.status).toBe(200);
     expect((await (await me()).json()).user.email).toBe("u@example.com");
 
-    await logout();
+    await logout(post({}));
     expect((await me()).status).toBe(401);
 
     expect((await login(post({ email: "u@example.com", password: "wrong-password" }))).status).toBe(401);
@@ -110,6 +110,41 @@ describe("会員登録とログイン", () => {
       expect((await register(post({ email, password: "password123" }))).status).toBe(400);
     }
   );
+});
+
+describe("別のサイトからの送信", () => {
+  const credentials = { email: "u@example.com", password: "password123" };
+
+  function postFrom(headers: Record<string, string>): NextRequest {
+    return new NextRequest("http://localhost/api/auth", {
+      method: "POST",
+      headers: { host: "deguchi-nabi.test", ...headers },
+      body: JSON.stringify(credentials),
+    });
+  }
+
+  test.each([
+    ["Origin が別のサイト", { origin: "https://evil.example" }],
+    ["Origin が隠されている", { origin: "null" }],
+    ["Sec-Fetch-Site が cross-site", { "sec-fetch-site": "cross-site" }],
+  ])("%s なら登録、ログイン、ログアウトを断る", async (_name, headers) => {
+    await register(post(credentials));
+    const sessionBefore = [...cookieJar.values()];
+
+    for (const handler of [register, login, logout]) {
+      expect((await handler(postFrom(headers))).status).toBe(403);
+    }
+    expect([...cookieJar.values()]).toEqual(sessionBefore);
+  });
+
+  test("同じサイトからの送信は通す", async () => {
+    await register(post(credentials));
+    const headers = { origin: "https://deguchi-nabi.test", "sec-fetch-site": "same-origin" };
+
+    expect((await login(postFrom(headers))).status).toBe(200);
+    expect((await logout(postFrom(headers))).status).toBe(200);
+    expect(cookieJar.size).toBe(0);
+  });
 });
 
 describe("管理者の判定", () => {
