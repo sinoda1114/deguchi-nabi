@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth/session";
 import { addHistoryEntry } from "@/lib/store/history-repository";
+import { routeProvider } from "@/lib/integrations";
+import { unavailableModeReason } from "@/lib/services/route-search";
 import { resolveAndSearchRoute } from "@/lib/services/route-search-orchestrator";
 import {
   parseRouteSearchQuery,
@@ -59,14 +61,19 @@ function toRawParams(body: unknown): RawRouteSearchParams {
 }
 
 export async function POST(req: NextRequest) {
-  // 未認証かつGemini課金が発生するエンドポイントのため、入力の解釈→Turnstile→
-  // IPベースのレートリミットの順に通ったものだけを検索へ進める。
+  // 未認証かつGemini課金が発生するエンドポイントのため、入力の解釈→モードの可否→
+  // Turnstile→IPベースのレートリミットの順に通ったものだけを検索へ進める。
   const body = await req.json().catch(() => null);
   const parsed = parseRouteSearchQuery(toRawParams(body));
   if (!parsed.ok) {
     return NextResponse.json({ error: parsed.error }, { status: 400 });
   }
   const { origin, destination, mode } = parsed.query;
+
+  const unavailableReason = unavailableModeReason(mode, routeProvider);
+  if (unavailableReason) {
+    return NextResponse.json({ error: unavailableReason }, { status: 422 });
+  }
 
   const ip = extractClientIp(req.headers);
   const verdict = await verifyTurnstileToken(body?.turnstileToken, ip);
