@@ -17,6 +17,7 @@ import {
   getSharedSingleCallNavigatorRun,
   peekSharedSingleCallNavigatorRun,
   type SingleCallNavigatorGuide,
+  type SingleCallNavigatorRun,
 } from "@/lib/integrations/ai/single-call-navigator";
 import { groundedAiConfidence, resolveFacilityRecommendationConfidence } from "./ai-generation";
 import { resolveArrivalFacility } from "@/lib/services/arrival-facility-resolver";
@@ -79,19 +80,18 @@ function firstFacilityGateName(facility: SingleCallNavigatorGuide["facility"]): 
 }
 
 async function boardingFromSharedFirst(
-  cacheKey: string,
+  sharedRun: SingleCallNavigatorRun | null,
   recommendation: FacilityRecommendation,
   arrivalStationName: string,
   arrivalStationId: string
 ): Promise<UnifiedArrivalGuide["boardingPosition"]> {
   const chosen = uniqueChosenGateOf(recommendation);
   if (!chosen) return null;
-  const peeked = peekSharedSingleCallNavigatorRun(cacheKey);
-  if (!peeked) {
+  if (!sharedRun) {
     console.info("[exit-quality]", { event: "peek_miss", gate: chosen.name });
     return null;
   }
-  const first = await peeked.first;
+  const first = await sharedRun.first;
   if (!first?.boarding) {
     console.info("[exit-quality]", { event: "peek_empty_boarding", gate: chosen.name });
     return null;
@@ -379,8 +379,11 @@ export class AiStationAdapter implements StationProviderPort {
       destinationHint,
       destinationPlaceCoordinates
     );
+    // 共有は決着から30秒で切れる。改札・出口の検索はそれより長引くことがあるので、
+    // 経路検索の結果を先に手元へ取り、同じ経路検索をやり直さない。
+    let sharedRun = peekSharedSingleCallNavigatorRun(cacheKey);
     const startSharedRun = () =>
-      getSharedSingleCallNavigatorRun(cacheKey, () =>
+      (sharedRun ??= getSharedSingleCallNavigatorRun(cacheKey, () =>
         generateSingleCallNavigatorRun(
           this.geminiApiKey,
           originStationForGuide,
@@ -388,7 +391,7 @@ export class AiStationAdapter implements StationProviderPort {
           destinationHint,
           destinationPlaceCoordinates
         )
-      );
+      ));
 
     const resolved = await resolveArrivalFacility({
       stationId,
@@ -406,7 +409,7 @@ export class AiStationAdapter implements StationProviderPort {
 
     if (isScoringBothHit(resolved.recommendation) && resolved.usedGeminiFinal === false) {
       const boardingPosition = await boardingFromSharedFirst(
-        cacheKey,
+        sharedRun,
         resolved.recommendation,
         stationName,
         stationId
