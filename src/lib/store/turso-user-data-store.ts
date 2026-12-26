@@ -145,8 +145,8 @@ export class TursoUserDataStore implements UserDataStore {
     record: UserRecords[C]
   ): Promise<void> {
     await getTursoClient().execute(
-      `UPDATE user_records SET value_json = ? WHERE collection = ? AND record_id = ?`,
-      [JSON.stringify(record), collection, recordIdOf(collection, record)]
+      `UPDATE user_records SET value_json = ? WHERE collection = ? AND user_id = ? AND record_id = ?`,
+      [JSON.stringify(record), collection, record.userId, recordIdOf(collection, record)]
     );
   }
 

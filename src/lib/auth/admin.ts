@@ -12,5 +12,6 @@ export function isAdminUser(user: User | null): boolean {
   return (process.env.ADMIN_USER_IDS ?? "")
     .split(",")
     .map((id) => id.trim())
+    .filter(Boolean)
     .includes(user.userId);
 }
