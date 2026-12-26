@@ -130,6 +130,18 @@ describe("POST /api/routes/search", () => {
     expect(resolveAndSearchRouteMock).not.toHaveBeenCalled();
   });
 
+  test("バリアフリーは 422 で、Turnstile・レートリミット・経路検索のどれにも進まない", async () => {
+    const fetchMock = useSiteverifySecret("1x0000000000000000000000000000000AA");
+
+    const res = await POST(request({ ...VALID_BODY, mode: "accessible" }));
+
+    expect(res.status).toBe(422);
+    expect((await res.json()).error).toContain("バリアフリー経路を確認できません");
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(checkRoutesSearchRateLimitMock).not.toHaveBeenCalled();
+    expect(resolveAndSearchRouteMock).not.toHaveBeenCalled();
+  });
+
   test("レートリミット超過は 429、ストア障害は 503", async () => {
     useSiteverifySecret("1x0000000000000000000000000000000AA");
 
