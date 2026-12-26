@@ -14,8 +14,8 @@
     "@ai-sdk/google": "4.0.149",
     "@heroui/react": "3.2.2",
     "@heroui/styles": "3.2.2",
-    "@langfuse/otel": "5.9.1",
-    "@langfuse/vercel-ai-sdk": "5.14.0",
+    "@langfuse/otel": "6.2.0",
+    "@langfuse/vercel-ai-sdk": "6.2.0",
     "@libsql/client": "0.17.4",
     "@opentelemetry/sdk-trace-node": "2.9.0",
     "@typesafe-ai/sdk": "0.6.0",
@@ -39,7 +39,7 @@
     "jsdom": "31.3.0",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "vitest": "4.1.12"
+    "vitest": "5.1.2"
   },
   "overrides": {
     "postcss": "8.5.30",
