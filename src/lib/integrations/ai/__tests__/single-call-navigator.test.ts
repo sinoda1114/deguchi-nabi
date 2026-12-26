@@ -1219,13 +1219,22 @@ describe("selectFinalGuide", () => {
       expect(result?.boarding).toEqual(boarding);
     });
 
-    test("2回目に号車がなければ、同じ経路の1回目の号車を残す", async () => {
-      const result = await selectFinalGuide(via(["横浜駅"], "unavailable"), {
+    test("2回目に号車がなくても、経路と改札が同じなら1回目の号車を残す", async () => {
+      const first = withGateOnly(via(["横浜駅"], "confirmed"), "道玄坂改札");
+      const result = await selectFinalGuide(first, {
         ...via(["横浜駅"], "confirmed"),
         boarding: null,
       });
       expect(result?.facility.state).toBe("confirmed");
       expect(result?.boarding).toEqual(boarding);
+    });
+
+    test("1回目の改札が分からなければ、1回目の号車は使わない", async () => {
+      const result = await selectFinalGuide(via(["横浜駅"], "unavailable"), {
+        ...via(["横浜駅"], "confirmed"),
+        boarding: null,
+      });
+      expect(result?.boarding).toBeNull();
     });
 
     test("2回目で改札が変わったら、1回目の改札に合わせた号車は使わない", async () => {

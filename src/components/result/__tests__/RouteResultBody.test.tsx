@@ -195,6 +195,36 @@ describe("RouteResultBody", () => {
     expect(addHistoryEntryMock).toHaveBeenCalledTimes(1);
   });
 
+  test("最寄り駅が出発駅と同じ施設は、開き直せないので、保存、履歴、帰りのルートを出さない", async () => {
+    getFacilitiesMock.mockResolvedValue([]);
+    const { placeProvider } = await import("@/lib/integrations");
+    vi.spyOn(placeProvider, "getPlace").mockResolvedValueOnce({
+      destinationId: "place_1",
+      name: "駅前の店",
+      category: "facility",
+      address: "",
+      latitude: 0,
+      longitude: 0,
+      nearestStationCandidates: ["origin"],
+    });
+    const { RouteResultBody } = await import("@/components/result/RouteResultBody");
+
+    const html = renderToStaticMarkup(
+      await RouteResultBody({
+        searchDeadline: searchDeadlineFromNow(),
+        origin: ORIGIN,
+        destination: { type: "place", placeId: "place_1" },
+        mode: "easy",
+        user: BASE_USER,
+      })
+    );
+
+    expect(html).toContain("この案内について質問する");
+    expect(html).not.toContain("ルートを保存");
+    expect(html).not.toContain("帰りのルートを見る");
+    expect(addHistoryEntryMock).not.toHaveBeenCalled();
+  });
+
   test("easy/fastestモードではfacilities解決を待たずに履歴を保存する(既存のストリーミング挙動を維持)", async () => {
     // getFacilities は resolve が遅くても、履歴保存自体はそれを待たずに行われる
     // (easy/fastest モードでは facilities が ok:false になることは無いため)。

@@ -681,7 +681,7 @@ function gateNameOf(guide: SingleCallNavigatorGuide): string | null {
   return guide.facility.state === "confirmed" ? (guide.facility.pair.gate?.name ?? null) : null;
 }
 
-/** 1回目の号車は、2回目で改札が別の場所に変わったら使えない。 */
+/** 1回目の号車は、1回目と2回目の改札が同じと分かるときだけ使える。 */
 function boardingAfterRetry(
   first: SingleCallNavigatorGuide,
   second: SingleCallNavigatorGuide
@@ -689,7 +689,7 @@ function boardingAfterRetry(
   if (compareTransferStations(first, second) !== "same") return null;
   if (second.boarding) return second.boarding;
   const firstGate = gateNameOf(first);
-  return firstGate === null || firstGate === gateNameOf(second) ? first.boarding : null;
+  return firstGate !== null && firstGate === gateNameOf(second) ? first.boarding : null;
 }
 
 /**
