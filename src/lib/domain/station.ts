@@ -92,3 +92,6 @@ export interface Destination {
    */
   businessStatus?: "operational" | "closed_temporarily";
 }
+
+/** これより大きい号車は、AI の答えでも採用しない。 */
+export const MAX_CAR_NUMBER = 16;

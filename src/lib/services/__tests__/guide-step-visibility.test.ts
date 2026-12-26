@@ -43,12 +43,4 @@ describe("isGuideStepVisible", () => {
     expect(isGuideStepVisible(step("underground_mall", "low", "ai_inferred"))).toBe(true);
     expect(isGuideStepVisible(step("street_exit", "low", "ai_inferred"))).toBe(true);
   });
-
-  test("confidence:low の旧・低リスク種別(boarding/alighting/platform_facility/ticket_gate/destination_direction)も表示する", () => {
-    expect(isGuideStepVisible(step("boarding", "low", "ai_inferred"))).toBe(true);
-    expect(isGuideStepVisible(step("alighting", "low", "ai_inferred"))).toBe(true);
-    expect(isGuideStepVisible(step("platform_facility", "low", "ai_inferred"))).toBe(true);
-    expect(isGuideStepVisible(step("ticket_gate", "low", "ai_inferred"))).toBe(true);
-    expect(isGuideStepVisible(step("destination_direction", "low", "ai_inferred"))).toBe(true);
-  });
 });

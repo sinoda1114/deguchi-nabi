@@ -34,12 +34,6 @@ export interface KvCacheStore {
     entries: { key: string; value: T }[],
     opts: { ttlDays: number | null }
   ): Promise<void>;
-  /** 前方一致で削除し、削除件数を返す。 */
-  deleteByKeyPrefix(collection: string, prefix: string): Promise<number>;
-  /** 前方一致の件数を返す。 */
-  countByKeyPrefix(collection: string, prefix: string): Promise<number>;
-  /** 前方一致の中で created_at 最古の1件を削除する。 */
-  deleteOldestByKeyPrefix(collection: string, prefix: string): Promise<void>;
 }
 
 declare global {

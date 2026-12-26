@@ -65,17 +65,3 @@ export async function checkJevHealth(): Promise<JevHealthCheckResult> {
     return { ok: false, reason: "upstream_error", code };
   }
 }
-
-/**
- * fail-openラッパー: エラー時はnullを返して呼び出し元の処理を継続させる
- */
-export async function callJevSafely<T>(
-  fn: () => Promise<T>
-): Promise<T | null> {
-  try {
-    return await fn();
-  } catch (error) {
-    console.error("[JevClient] fail-open: error caught", error);
-    return null;
-  }
-}

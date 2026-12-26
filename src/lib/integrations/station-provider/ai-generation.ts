@@ -5,6 +5,7 @@ import type {
   FacilityType,
   StationFacility,
 } from "@/lib/domain/station";
+import { MAX_CAR_NUMBER } from "@/lib/domain/station";
 import type { Confidence, ConfidenceLevel } from "@/lib/domain/confidence";
 import { capConfidenceForProvenance } from "@/lib/domain/confidence";
 import { searchAndGenerateStructuredContent } from "@/lib/integrations/ai/GeminiClient";
@@ -15,7 +16,6 @@ import { reasonCitesGate } from "@/lib/domain/boarding-gate-agreement";
 
 const AI_GENERATED_REASON =
   "AIによる推測情報(検索結果に基づく)。現地未確認のため参考程度に扱ってください。";
-const MAX_CAR_NUMBER = 16;
 const MAX_TEXT_LENGTH = 200;
 /**
  * 号車推定のreasonのみ、facility name/level等より長い上限を許容する。

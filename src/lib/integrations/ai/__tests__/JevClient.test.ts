@@ -151,6 +151,7 @@ describe("JevClient", () => {
       const result = await evaluateRetryGate(facility, { apiKey: "test_key" });
       expect(result.shouldRetry).toBe(false);
       expect(mockSystemOne).toHaveBeenCalledTimes(1);
+      expect(mockSystemOne.mock.calls[0][0].state).toEqual({ facilityState: "confirmed", hasPair: true });
     });
 
     test("alternatives状態の場合、JEVはリトライ不要と判定", async () => {
@@ -188,13 +189,13 @@ describe("JevClient", () => {
       const result = await evaluateRetryGate(facility, { apiKey: "test_key" });
       expect(result.shouldRetry).toBe(false);
       expect(mockSystemOne).toHaveBeenCalledTimes(1);
+      expect(mockSystemOne.mock.calls[0][0].state).toEqual({ facilityState: "alternatives", pairsCount: 2 });
     });
 
     test("タイムアウト時は例外を再スロー（呼び出し側でルールベース判定へフォールバック）", async () => {
-      const abortError = new Error("AbortError");
-      abortError.name = "AbortError";
-
-      const mockSystemOne = vi.fn().mockRejectedValue(abortError);
+      const mockSystemOne = vi.fn<(request: unknown, options: { signal: AbortSignal }) => Promise<never>>(
+        () => new Promise(() => {})
+      );
 
       vi.mocked(TypeSafeClient).mockImplementation(function (this: unknown) {
         return {
@@ -207,7 +208,8 @@ describe("JevClient", () => {
         reason: "改札・出口の情報が確認できませんでした",
       };
 
-      await expect(evaluateRetryGate(facility, { apiKey: "test_key", timeoutMs: 100 })).rejects.toThrow("AbortError");
+      await expect(evaluateRetryGate(facility, { apiKey: "test_key", timeoutMs: 10 })).rejects.toThrow("JEV API call timed out");
+      expect(mockSystemOne.mock.calls[0][1].signal.aborted).toBe(true);
     });
 
     test("API呼び出しエラー時は例外を再スロー（呼び出し側でルールベース判定へフォールバック）", async () => {
@@ -320,10 +322,9 @@ describe("JevClient", () => {
     });
 
     test("タイムアウト時は例外を再スロー（呼び出し側でルールベース判定へフォールバック）", async () => {
-      const abortError = new Error("AbortError");
-      abortError.name = "AbortError";
-
-      const mockSystemOne = vi.fn().mockRejectedValue(abortError);
+      const mockSystemOne = vi.fn<(request: unknown, options: { signal: AbortSignal }) => Promise<never>>(
+        () => new Promise(() => {})
+      );
 
       vi.mocked(TypeSafeClient).mockImplementation(function (this: unknown) {
         return {
@@ -334,7 +335,8 @@ describe("JevClient", () => {
       const a = createGuide(["東急東横線"], 0, "3");
       const b = createGuide(["東急東横線"], 0, "3番線");
 
-      await expect(evaluateRouteConsistency(a, b, { apiKey: "test_key", timeoutMs: 100 })).rejects.toThrow("AbortError");
+      await expect(evaluateRouteConsistency(a, b, { apiKey: "test_key", timeoutMs: 10 })).rejects.toThrow("JEV API call timed out");
+      expect(mockSystemOne.mock.calls[0][1].signal.aborted).toBe(true);
     });
 
     test("API呼び出しエラー時は例外を再スロー（呼び出し側でルールベース判定へフォールバック）", async () => {
@@ -529,10 +531,9 @@ describe("JevClient", () => {
     });
 
     test("タイムアウト時は例外を再スロー（Phase 1へフォールバック）", async () => {
-      const abortError = new Error("AbortError");
-      abortError.name = "AbortError";
-
-      const mockSystemOne = vi.fn().mockRejectedValue(abortError);
+      const mockSystemOne = vi.fn<(request: unknown, options: { signal: AbortSignal }) => Promise<never>>(
+        () => new Promise(() => {})
+      );
 
       vi.mocked(TypeSafeClient).mockImplementation(function (this: unknown) {
         return {
@@ -549,7 +550,8 @@ describe("JevClient", () => {
         },
       };
 
-      await expect(evaluateFacilityCompleteness(facility, { apiKey: "test_key", timeoutMs: 100 })).rejects.toThrow("AbortError");
+      await expect(evaluateFacilityCompleteness(facility, { apiKey: "test_key", timeoutMs: 10 })).rejects.toThrow("JEV API call timed out");
+      expect(mockSystemOne.mock.calls[0][1].signal.aborted).toBe(true);
     });
 
     test("API呼び出しエラー時は例外を再スロー（Phase 1へフォールバック）", async () => {
@@ -702,10 +704,9 @@ describe("JevClient", () => {
     });
 
     test("タイムアウト時は例外を再スロー（alternatives維持）", async () => {
-      const abortError = new Error("AbortError");
-      abortError.name = "AbortError";
-
-      const mockSystemOne = vi.fn().mockRejectedValue(abortError);
+      const mockSystemOne = vi.fn<(request: unknown, options: { signal: AbortSignal }) => Promise<never>>(
+        () => new Promise(() => {})
+      );
 
       vi.mocked(TypeSafeClient).mockImplementation(function (this: unknown) {
         return {
@@ -724,7 +725,8 @@ describe("JevClient", () => {
         searchText: "",
       };
 
-      await expect(selectBestFacilityPair(pairs, context, { apiKey: "test_key", timeoutMs: 100 })).rejects.toThrow("AbortError");
+      await expect(selectBestFacilityPair(pairs, context, { apiKey: "test_key", timeoutMs: 10 })).rejects.toThrow("JEV API call timed out");
+      expect(mockSystemOne.mock.calls[0][1].signal.aborted).toBe(true);
     });
 
     test("API呼び出しエラー時は例外を再スロー（alternatives維持）", async () => {

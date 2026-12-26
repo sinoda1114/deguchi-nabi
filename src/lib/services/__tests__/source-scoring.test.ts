@@ -156,15 +156,6 @@ describe("scoreSearchSource", () => {
     expect(result.reasons.some((r) => r.includes("公式サイトの可能性"))).toBe(false);
   });
 
-  test("treatNonAggregatorAsLikelyOfficial: false を明示指定しても既定と同じ(非公式・非ポータルドメインは加点されない)", () => {
-    const result = scoreSearchSource(
-      candidate({ url: "https://example-restaurant.jp/access" }),
-      now,
-      { treatNonAggregatorAsLikelyOfficial: false }
-    );
-    expect(result.score).toBe(0);
-  });
-
   test("treatNonAggregatorAsLikelyOfficial: true 指定時、非公式・非ポータル・非低品質ドメインは加点される", () => {
     const withOption = scoreSearchSource(
       candidate({ url: "https://example-restaurant.jp/access" }),

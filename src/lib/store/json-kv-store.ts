@@ -86,44 +86,4 @@ export class JsonKvStore implements KvCacheStore {
       console.error(`[json-kv-store] set 失敗: ${collection}/${entries[0].key}`, error);
     }
   }
-
-  async deleteByKeyPrefix(collection: string, prefix: string): Promise<number> {
-    try {
-      const name = collectionName(collection);
-      const rows = readCollection<JsonKvRow>(name);
-      const remaining = rows.filter((r) => !r.key.startsWith(prefix));
-      const deleted = rows.length - remaining.length;
-      if (deleted > 0) writeCollection(name, remaining);
-      return deleted;
-    } catch (error) {
-      console.error(`[json-kv-store] deleteByKeyPrefix 失敗: ${collection}/${prefix}`, error);
-      return 0;
-    }
-  }
-
-  async countByKeyPrefix(collection: string, prefix: string): Promise<number> {
-    try {
-      const rows = readCollection<JsonKvRow>(collectionName(collection));
-      return rows.filter((r) => r.key.startsWith(prefix)).length;
-    } catch (error) {
-      console.error(`[json-kv-store] countByKeyPrefix 失敗: ${collection}/${prefix}`, error);
-      return 0;
-    }
-  }
-
-  async deleteOldestByKeyPrefix(collection: string, prefix: string): Promise<void> {
-    try {
-      const name = collectionName(collection);
-      const rows = readCollection<JsonKvRow>(name);
-      const matches = rows.filter((r) => r.key.startsWith(prefix));
-      if (matches.length === 0) return;
-      const oldest = matches.reduce((a, b) => (a.createdAt <= b.createdAt ? a : b));
-      writeCollection(
-        name,
-        rows.filter((r) => r.key !== oldest.key)
-      );
-    } catch (error) {
-      console.error(`[json-kv-store] deleteOldestByKeyPrefix 失敗: ${collection}/${prefix}`, error);
-    }
-  }
 }

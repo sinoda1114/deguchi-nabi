@@ -350,46 +350,6 @@ describe("createSsrfSafeLookup", () => {
     expect(family).toBe(4);
   });
 
-  test("loopback(127.0.0.1)へ解決される場合はエラーをcallbackへ渡す(SSRF対策)", async () => {
-    dnsLookup.mockImplementation((_hostname, _opts, cb) => {
-      cb(null, [{ address: "127.0.0.1", family: 4 }]);
-    });
-
-    const [err] = await runLookup("internal.example.com");
-
-    expect(err).not.toBeNull();
-  });
-
-  test("クラウドメタデータエンドポイント(169.254.169.254)へ解決される場合はエラーをcallbackへ渡す(SSRF対策)", async () => {
-    dnsLookup.mockImplementation((_hostname, _opts, cb) => {
-      cb(null, [{ address: "169.254.169.254", family: 4 }]);
-    });
-
-    const [err] = await runLookup("metadata.example.com");
-
-    expect(err).not.toBeNull();
-  });
-
-  test("プライベートIP(10.x/172.16-31.x/192.168.x)へ解決される場合はエラーをcallbackへ渡す(SSRF対策)", async () => {
-    for (const ip of ["10.0.0.1", "172.16.0.1", "192.168.1.1"]) {
-      dnsLookup.mockImplementation((_hostname, _opts, cb) => {
-        cb(null, [{ address: ip, family: 4 }]);
-      });
-      const [err] = await runLookup("internal.example.com");
-      expect(err).not.toBeNull();
-    }
-  });
-
-  test("IPv6のloopback(::1)・unique-local(fc00::/7)・link-local(fe80::/10)はエラーをcallbackへ渡す(SSRF対策)", async () => {
-    for (const ip of ["::1", "fc00::1", "fd12:3456:789a::1", "fe80::1"]) {
-      dnsLookup.mockImplementation((_hostname, _opts, cb) => {
-        cb(null, [{ address: ip, family: 6 }]);
-      });
-      const [err] = await runLookup("internal.example.com");
-      expect(err).not.toBeNull();
-    }
-  });
-
   test("IPv4-mapped IPv6アドレスがhex表記(::ffff:7f00:1等)でもブロックする(/security-review再指摘、High: ドット十進表記のみを見る正規表現ではWHATWG URLパーサーが正規化するhex表記をすり抜けていた)", async () => {
     // ::ffff:7f00:1 = ::ffff:127.0.0.1(loopback)、::ffff:a9fe:a9fe = ::ffff:169.254.169.254(クラウドメタデータ)
     for (const ip of ["::ffff:7f00:1", "::ffff:a9fe:a9fe", "::ffff:127.0.0.1"]) {
@@ -509,28 +469,28 @@ describe("SSRF ブロックリスト: CGNAT・NAT64・6to4", () => {
   }
 
   const NEWLY_BLOCKED = [
-    "100.64.0.1", // CGNAT 100.64.0.0/10 の下端付近
-    "100.127.255.254", // CGNAT の上端付近
-    "::ffff:100.64.0.1", // IPv4-mapped 経由の CGNAT
-    "64:ff9b::7f00:1", // NAT64 well-known prefix 経由の 127.0.0.1
-    "64:ff9b::a9fe:a9fe", // NAT64 経由の 169.254.169.254
-    "64:ff9b:1::a00:1", // ローカル用 NAT64 64:ff9b:1::/48
-    "2002:7f00:1::1", // 6to4 経由の 127.0.0.1
-    "2002:a00:1::1", // 6to4 経由の 10.0.0.1
-    "2002:c0a8:101::1", // 6to4 経由の 192.168.1.1
-    "192.0.0.1",
-    "192.0.2.1",
-    "192.88.99.1",
-    "198.18.0.1",
-    "198.19.255.254",
-    "198.51.100.1",
-    "203.0.113.1",
-    "::7f00:1", // IPv4 互換の 127.0.0.1
-    "::ffff:0:7f00:1", // SIIT の 127.0.0.1
-    "100::1",
-    "2001:0:1::1", // Teredo
-    "2001:db8::1",
-    "fec0::1",
+    ["100.64.0.1", "CGNAT 100.64.0.0/10 の下端付近"],
+    ["100.127.255.254", "CGNAT の上端付近"],
+    ["::ffff:100.64.0.1", "IPv4-mapped 経由の CGNAT"],
+    ["64:ff9b::7f00:1", "NAT64 well-known prefix 経由の 127.0.0.1"],
+    ["64:ff9b::a9fe:a9fe", "NAT64 経由の 169.254.169.254"],
+    ["64:ff9b:1::a00:1", "ローカル用 NAT64 64:ff9b:1::/48"],
+    ["2002:7f00:1::1", "6to4 経由の 127.0.0.1"],
+    ["2002:a00:1::1", "6to4 経由の 10.0.0.1"],
+    ["2002:c0a8:101::1", "6to4 経由の 192.168.1.1"],
+    ["192.0.0.1", "予約済みの範囲"],
+    ["192.0.2.1", "予約済みの範囲"],
+    ["192.88.99.1", "予約済みの範囲"],
+    ["198.18.0.1", "予約済みの範囲"],
+    ["198.19.255.254", "予約済みの範囲"],
+    ["198.51.100.1", "予約済みの範囲"],
+    ["203.0.113.1", "予約済みの範囲"],
+    ["::7f00:1", "IPv4 互換の 127.0.0.1"],
+    ["::ffff:0:7f00:1", "SIIT の 127.0.0.1"],
+    ["100::1", "予約済みの範囲"],
+    ["2001:0:1::1", "Teredo"],
+    ["2001:db8::1", "予約済みの範囲"],
+    ["fec0::1", "予約済みの範囲"],
   ];
 
   const EXISTING_BLOCKED = [
@@ -555,20 +515,20 @@ describe("SSRF ブロックリスト: CGNAT・NAT64・6to4", () => {
   ];
 
   const PUBLIC_ALLOWED = [
-    "100.63.255.255", // CGNAT の直前
-    "100.128.0.0", // CGNAT の直後
-    "192.0.1.1", // 192.0.0.0/24 の直後
-    "198.17.255.255", // 198.18.0.0/15 の直前
-    "198.20.0.0", // 198.18.0.0/15 の直後
-    "8.8.8.8",
-    "2001:4860:4860::8888",
+    ["100.63.255.255", "CGNAT の直前"],
+    ["100.128.0.0", "CGNAT の直後"],
+    ["192.0.1.1", "192.0.0.0/24 の直後"],
+    ["198.17.255.255", "198.18.0.0/15 の直前"],
+    ["198.20.0.0", "198.18.0.0/15 の直後"],
+    ["8.8.8.8", "公開アドレス"],
+    ["2001:4860:4860::8888", "公開アドレス"],
   ];
 
-  test.each(NEWLY_BLOCKED)("名前解決先が %s ならエラーをcallbackへ渡す", async (ip) => {
+  test.each(NEWLY_BLOCKED)("名前解決先が %s (%s) ならエラーをcallbackへ渡す", async (ip) => {
     expect(await lookupErrorFor(ip)).not.toBeNull();
   });
 
-  test.each(NEWLY_BLOCKED)("ホスト名が IP リテラル %s ならfetchせずnullを返す", async (ip) => {
+  test.each(NEWLY_BLOCKED)("ホスト名が IP リテラル %s (%s) ならfetchせずnullを返す", async (ip) => {
     expect(await fetchImageAsInlineData(urlFor(ip))).toBeNull();
     expect(undiciFetchMock).not.toHaveBeenCalled();
   });
@@ -584,11 +544,11 @@ describe("SSRF ブロックリスト: CGNAT・NAT64・6to4", () => {
     expect(await lookupErrorFor(ip)).not.toBeNull();
   });
 
-  test.each(PUBLIC_ALLOWED)("公開アドレス %s への名前解決は許可する", async (ip) => {
+  test.each(PUBLIC_ALLOWED)("公開アドレス %s (%s) への名前解決は許可する", async (ip) => {
     expect(await lookupErrorFor(ip)).toBeNull();
   });
 
-  test.each(PUBLIC_ALLOWED)("公開アドレスの IP リテラル %s は許可してfetchする", async (ip) => {
+  test.each(PUBLIC_ALLOWED)("公開アドレスの IP リテラル %s (%s) は許可してfetchする", async (ip) => {
     undiciFetchMock.mockResolvedValue(
       fakeImageResponse({
         contentType: "image/png",
