@@ -5,6 +5,7 @@ import { lookupCatalogStation, catalogStationNameFrom } from "@/lib/data/station
 import { resolveFacilityFromCatalog } from "@/lib/services/catalog-facility-resolver";
 import {
   countKnownSeparateExits,
+  isNearStationCenter,
   pairConfirmedGateWithMapExit,
 } from "@/lib/services/deterministic-gate-exit-pair";
 import {
@@ -12,12 +13,12 @@ import {
   mergeOsmExitsIntoCatalog,
 } from "@/lib/integrations/osm/osm-subway-entrances";
 import { generateSplitFacilityPair, generateExitOnly } from "@/lib/integrations/ai/split-facility-generation";
+import {
+  isSameFacilityName,
+  pairByConnectedName,
+  unverifiedPair,
+} from "@/lib/services/gate-exit-connection";
 import { enrichPartialFacilityPair } from "@/lib/services/arrival-facility-enrichment";
-
-function pairedGateNameAccepts(gateName: string, pairedGateName: string | null): boolean {
-  if (!pairedGateName) return true;
-  return pairedGateName === gateName;
-}
 
 export interface ArrivalFacilityResolveInput {
   stationId: string;
@@ -62,30 +63,57 @@ async function finalizeRecommendation(
   usedGeminiFinal: boolean,
   facilities: readonly StationFacility[],
   stationCenter: Coordinates | null,
-  knownSeparateExitCount: number | null
+  knownSeparateExitCount: number | null,
+  rejectedExitName: string | null = null
 ): Promise<ArrivalFacilityResolveResult> {
-  let resolved = recommendation;
-  if (!isScoringBothHit(resolved)) {
-    resolved = await enrichPartialFacilityPair(input, resolved);
-  }
+  const enriched = await enrichPartialFacilityPair(input, recommendation);
+  const rejectedExitNames = [rejectedExitName, enriched.rejectedExitName].filter(
+    (name): name is string => name !== null
+  );
+  return {
+    recommendation: completeWithMapExit(
+      input,
+      enriched.recommendation,
+      facilities.filter((f) => !rejectedExitNames.some((name) => isSameFacilityName(f.name, name))),
+      stationCenter
+    ),
+    usedGeminiFinal,
+    knownSeparateExitCount:
+      rejectedExitNames.length > 0
+        ? countWithRejectedExit(knownSeparateExitCount)
+        : knownSeparateExitCount,
+  };
+}
+
+/** 使わなかった出口も実在はするので、「改札がそのまま出口」と判定されないよう数に入れる。 */
+function countWithRejectedExit(knownSeparateExitCount: number | null): number {
+  return Math.max(knownSeparateExitCount ?? 0, 1);
+}
+
+function completeWithMapExit(
+  input: ArrivalFacilityResolveInput,
+  recommendation: FacilityRecommendation,
+  facilities: readonly StationFacility[],
+  stationCenter: Coordinates | null
+): FacilityRecommendation {
   if (
-    stationCenter &&
-    input.destinationCoordinates &&
-    facilities.length > 0 &&
-    !isScoringBothHit(resolved) &&
-    resolved.state === "confirmed" &&
-    resolved.pair.gate &&
-    !resolved.pair.exit
+    !stationCenter ||
+    !input.destinationCoordinates ||
+    facilities.length === 0 ||
+    recommendation.state !== "confirmed" ||
+    !recommendation.pair.gate ||
+    recommendation.pair.exit
   ) {
-    const paired = pairConfirmedGateWithMapExit(
-      resolved.pair.gate,
+    return recommendation;
+  }
+  return (
+    pairConfirmedGateWithMapExit(
+      recommendation.pair.gate,
       facilities,
       input.destinationCoordinates,
       stationCenter
-    );
-    if (paired) resolved = paired;
-  }
-  return { recommendation: resolved, usedGeminiFinal, knownSeparateExitCount };
+    ) ?? recommendation
+  );
 }
 
 /**
@@ -132,7 +160,9 @@ export async function resolveArrivalFacility(
   }
 
   if (center) {
-    const osmExits = await fetchOsmSubwayEntrances(center);
+    const osmExits = (await fetchOsmSubwayEntrances(center)).filter((exit) =>
+      isNearStationCenter(exit.coordinates, center)
+    );
     if (osmExits.length > 0) {
       facilities = mergeOsmExitsIntoCatalog(facilities, osmExits);
     }
@@ -199,17 +229,28 @@ export async function resolveArrivalFacility(
       return successSplit(splitRetry.gate, splitRetry.exit, knownSeparateExitCount);
     }
     if (splitRetry.exit) {
-      splitPartial = {
-        state: "confirmed",
-        pair: {
-          gate: last.pair.gate,
-          exit: splitRetry.exit,
-          reason: "単一呼び出し改札確定後に分割出口検索で補完",
-        },
-      };
-      if (isScoringBothHit(splitPartial)) {
-        return { recommendation: splitPartial, usedGeminiFinal: true, knownSeparateExitCount };
+      const paired = pairByConnectedName({
+        gate: last.pair.gate,
+        exit: splitRetry.exit,
+        expectedName: last.pair.gate.name,
+        connectedName: splitRetry.pairedGateName,
+        reason: "単一呼び出し改札確定後に分割出口検索で補完",
+      });
+      // 別の改札の出口だと分かったら、同じ問いの AI 検索は重ねずに地図の出口だけを試す。
+      if (paired) {
+        return { recommendation: paired, usedGeminiFinal: true, knownSeparateExitCount };
       }
+      const rejectedName = splitRetry.exit.name;
+      return {
+        recommendation: completeWithMapExit(
+          input,
+          last,
+          facilities.filter((f) => !isSameFacilityName(f.name, rejectedName)),
+          center
+        ),
+        usedGeminiFinal: true,
+        knownSeparateExitCount: countWithRejectedExit(knownSeparateExitCount),
+      };
     }
     const exitOnly = await generateExitOnly({
       apiKey: input.geminiApiKey,
@@ -217,25 +258,27 @@ export async function resolveArrivalFacility(
       stationCoordinates: input.stationCoordinates,
       destinationHint: input.destinationHint,
     });
-    if (
+    const paired =
       exitOnly.exit &&
-      pairedGateNameAccepts(last.pair.gate.name, exitOnly.pairedGateName)
-    ) {
-      const paired: FacilityRecommendation = {
-        state: "confirmed",
-        pair: {
-          gate: last.pair.gate,
-          exit: exitOnly.exit,
-          reason: "単一呼び出し改札確定後に出口単体検索で補完",
-        },
-      };
+      pairByConnectedName({
+        gate: last.pair.gate,
+        exit: exitOnly.exit,
+        expectedName: last.pair.gate.name,
+        connectedName: exitOnly.pairedGateName,
+        reason: "単一呼び出し改札確定後に出口単体検索で補完",
+      });
+    if (paired) {
+      return { recommendation: paired, usedGeminiFinal: true, knownSeparateExitCount };
+    }
+    if (exitOnly.exit) {
       return finalizeRecommendation(
         input,
-        paired,
+        last,
         true,
         facilities,
         center,
-        knownSeparateExitCount
+        knownSeparateExitCount,
+        exitOnly.exit.name
       );
     }
   }
@@ -340,12 +383,7 @@ export function mergeFacilityPartials(input: {
     (rec) => rec.pair.exit
   );
   if (!gate && !exit) return null;
-  return {
-    state: "confirmed",
-    pair: {
-      gate,
-      exit,
-      reason: "複数ソースの片方確定を合成",
-    },
-  };
+  const reason = "複数ソースの片方確定を合成";
+  if (gate && exit) return unverifiedPair(gate, exit, reason);
+  return { state: "confirmed", pair: { gate, exit, reason } };
 }

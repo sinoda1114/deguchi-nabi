@@ -1,6 +1,7 @@
 import { isVerbatimInSearchText } from "@/lib/domain/facility-recommendation";
 import type { NamedFacility } from "@/lib/domain/facility-recommendation";
 import type { Coordinates } from "@/lib/domain/station";
+import { isSameFacilityName } from "@/lib/services/gate-exit-connection";
 import { searchAndGenerateStructuredContentWithSearchText } from "@/lib/integrations/ai/GeminiClient";
 import { groundedAiConfidence } from "@/lib/integrations/station-provider/ai-generation";
 import type { OutputTokenBudget } from "@/lib/integrations/ai/output-token-budget";
@@ -26,6 +27,8 @@ export interface SplitFacilityNames {
   exit: NamedFacility | null;
   /** 接続名が交差検証できたときだけ true。独立に取れた2名を組にしない。 */
   paired: boolean;
+  /** 出口の検索が答えた接続改札の名前。答えが無いときは null。 */
+  pairedGateName: string | null;
 }
 
 function toNamed(name: unknown, confidence: unknown, searchText: string): NamedFacility | null {
@@ -121,13 +124,15 @@ export async function generateSplitFacilityPair(input: {
   const exit = exitResult.exit;
   const gate = gateResult.gate;
   const namesMatch = (a: string | null | undefined, b: string | null | undefined) =>
-    Boolean(a && b && a === b);
+    Boolean(a && b && isSameFacilityName(a, b));
+  const { pairedGateName } = exitResult;
 
   if (exit && gate && namesMatch(exitResult.pairedGateName, gate.name)) {
-    return { gate, exit, paired: true };
+    return { gate, exit, paired: true, pairedGateName };
   }
-  if (exit && gate && namesMatch(gateResult.pairedExitName, exit.name)) {
-    return { gate, exit, paired: true };
+  // 出口の検索が別の改札を答えているときは、改札側の答えが合っていても食い違いとみなす。
+  if (exit && gate && !pairedGateName && namesMatch(gateResult.pairedExitName, exit.name)) {
+    return { gate, exit, paired: true, pairedGateName };
   }
   if (exit && !gate && exitResult.pairedGateName) {
     return {
@@ -138,6 +143,7 @@ export async function generateSplitFacilityPair(input: {
       },
       exit,
       paired: true,
+      pairedGateName,
     };
   }
   if (gate && !exit && gateResult.pairedExitName) {
@@ -149,8 +155,9 @@ export async function generateSplitFacilityPair(input: {
         provenance: "ai_inferred",
       },
       paired: true,
+      pairedGateName,
     };
   }
 
-  return { gate, exit, paired: false };
+  return { gate, exit, paired: false, pairedGateName };
 }
