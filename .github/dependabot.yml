@@ -32,3 +32,11 @@ updates:
         patterns:
           - "next"
           - "eslint-config-next"
+      # @heroui/react は同じ版の @heroui/styles だけに依存する（#183）。
+      heroui:
+        patterns:
+          - "@heroui/*"
+      # 共通の @langfuse/core の版を揃える（#182）。
+      langfuse:
+        patterns:
+          - "@langfuse/*"

@@ -12,8 +12,8 @@
   },
   "dependencies": {
     "@ai-sdk/google": "4.0.149",
-    "@heroui/react": "3.2.2",
-    "@heroui/styles": "3.2.2",
+    "@heroui/react": "3.2.9",
+    "@heroui/styles": "3.2.9",
     "@langfuse/otel": "6.2.0",
     "@langfuse/vercel-ai-sdk": "6.2.0",
     "@libsql/client": "0.17.4",
