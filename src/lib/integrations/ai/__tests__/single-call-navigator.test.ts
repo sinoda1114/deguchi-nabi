@@ -253,6 +253,44 @@ describe("generateSingleCallNavigatorGuide", () => {
     });
   });
 
+  describe("乗換駅", () => {
+    const TRANSFER_TEXT =
+      "相鉄本線で横浜へ行き、横浜駅で東急東横線に乗り換える。東急東横線は8号車が改札に近い。";
+    const raw = (overrides: object) => ({
+      lines: ["相鉄本線", "東急東横線"],
+      transferCount: 1,
+      estimatedMinutes: 50,
+      ...overrides,
+    });
+    const transferStationsOf = async (overrides: object) => {
+      searchAndGenerateStructuredContentWithSearchText.mockResolvedValue(
+        mockResult(raw(overrides), TRANSFER_TEXT)
+      );
+      const guide = await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
+      return guide?.transferStationNames;
+    };
+
+    test("本文にある乗換駅を駅名に揃えて返す", async () => {
+      expect(await transferStationsOf({ transferStations: ["横浜"] })).toEqual(["横浜駅"]);
+      expect(await transferStationsOf({ transferStations: ["横浜駅"] })).toEqual(["横浜駅"]);
+    });
+
+    test("乗換が無ければ空配列を返す", async () => {
+      expect(await transferStationsOf({ lines: ["相鉄本線"], transferCount: 0 })).toEqual([]);
+    });
+
+    test.each([
+      ["乗換駅が無い", {}],
+      ["本文に無い駅", { transferStations: ["武蔵小杉"] }],
+      ["乗換回数と数が合わない", { transferStations: ["横浜"], transferCount: 2 }],
+      ["路線の数が合わない", { transferStations: ["横浜"], lines: ["相鉄本線"] }],
+      ["出発駅と同じ", { transferStations: ["西谷"] }],
+      ["文字列でない", { transferStations: [1] }],
+    ])("%s ときは未確認(null)にする", async (_label, overrides) => {
+      expect(await transferStationsOf(overrides)).toBeNull();
+    });
+  });
+
   test("facilityCandidatesが2〜3件ならalternatives状態になる", async () => {
     const searchText =
       "利用する出口はみなみ西口(相鉄口)または5番街方面出口のいずれかです。改札は1階改札です。";
