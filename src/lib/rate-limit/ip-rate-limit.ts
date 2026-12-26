@@ -20,6 +20,8 @@ export const RATE_LIMITED_MESSAGE =
   "アクセスが集中しています。しばらく待ってから再度お試しください。";
 export const SEARCH_UNAVAILABLE_MESSAGE =
   "現在、経路検索を一時的に停止しています。しばらく待ってから再度お試しください。";
+export const AUTH_RATE_LIMITED_MESSAGE =
+  "試行回数が多すぎます。しばらく待ってから再度お試しください。";
 export const PLACES_SEARCH_UNAVAILABLE_MESSAGE =
   "現在、目的地検索を一時的に停止しています。しばらく待ってから再度お試しください。";
 
@@ -145,6 +147,18 @@ const PLACES_SEARCH_LIMITS: readonly LimitRule[] = [
   { scope: "places-search-global-daily", limit: 1000, windowSeconds: 86400, perIp: false },
 ];
 
+// ログインと会員登録は IP だけで数える。メールアドレスごとに数えると、他人がわざと失敗を
+// 繰り返して本人を締め出せる。同じ理由で、アプリ全体の上限も置かない。
+// ログインの長い方は、回線を共有する人を巻き込んでも1時間で戻るように日次にしない。
+const LOGIN_LIMITS: readonly LimitRule[] = [
+  { scope: "auth-login", limit: 10, windowSeconds: 60, perIp: true },
+  { scope: "auth-login-hourly", limit: 30, windowSeconds: 3600, perIp: true },
+];
+const REGISTER_LIMITS: readonly LimitRule[] = [
+  { scope: "auth-register", limit: 5, windowSeconds: 60, perIp: true },
+  { scope: "auth-register-daily", limit: 20, windowSeconds: 86400, perIp: true },
+];
+
 /**
  * /api/routes/search と経路結果RSC(routes/result/page.tsx)で共有するポリシー:
  * IP ごとの分間上限(バースト対策)・日次上限(累積対策)と、アプリ全体の日次上限を
@@ -165,6 +179,14 @@ export function checkRoutesSearchRateLimit(ip: string): Promise<RateLimitResult>
 /** /api/places/search のポリシー。数え方と日次の境界の限界は checkRoutesSearchRateLimit と同じ。 */
 export function checkPlacesSearchRateLimit(ip: string): Promise<RateLimitResult> {
   return checkLimits(PLACES_SEARCH_LIMITS, ip);
+}
+
+export function checkLoginRateLimit(ip: string): Promise<RateLimitResult> {
+  return checkLimits(LOGIN_LIMITS, ip);
+}
+
+export function checkRegisterRateLimit(ip: string): Promise<RateLimitResult> {
+  return checkLimits(REGISTER_LIMITS, ip);
 }
 
 async function checkLimits(rules: readonly LimitRule[], ip: string): Promise<RateLimitResult> {
