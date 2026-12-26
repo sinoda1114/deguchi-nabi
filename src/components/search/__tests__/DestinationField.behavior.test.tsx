@@ -96,7 +96,6 @@ describe("DestinationField 候補一覧の星ボタン(その場でお気に入�
       typeInto(input, "渋谷");
     });
 
-    // useDebouncedValue(250ms)分の猶予を待ってから候補取得の完了を待つ
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 300));
     });

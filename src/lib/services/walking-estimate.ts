@@ -38,10 +38,6 @@ export interface WalkingMinutesEstimate {
   originKind: WalkingOriginKind;
 }
 
-/**
- * 2点間の直線距離(近似値)。実際の徒歩経路(道なり)より短く見積もられうる。
- * どちらかの座標が無い場合は比較不能としてnullを返す。
- */
 export function approximateWalkingDistanceMeters(
   originCoordinates: Coordinates | null | undefined,
   destinationCoordinates: Coordinates | null
@@ -87,10 +83,7 @@ function catalogFacilitiesForStation(stationName: string | undefined): readonly 
   return lookupCatalogStation(key)?.facilities ?? [];
 }
 
-/**
- * 確定案内の出口座標 → 改札座標 → 駅代表座標、の順で徒歩起点を決める。
- * alternatives はどれか1件を「その出口」と断定できないため駅代表に落とす。
- */
+/** 候補が複数のときは出口を断定できないので、駅の代表座標を使う。 */
 export function walkingOriginFromGuide(input: {
   recommendation: FacilityRecommendation | null | undefined;
   stationCoordinates: Coordinates | null | undefined;

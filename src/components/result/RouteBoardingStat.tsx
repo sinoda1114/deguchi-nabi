@@ -5,11 +5,6 @@ interface RouteBoardingStatProps {
   trainSegmentsPromise: Promise<RouteSegment[]>;
 }
 
-/**
- * サマリーカードの号車欄。facilities(改札・出口、Gemini呼び出しを含み遅くなりうる)
- * を待たず trainSegmentsPromise だけで確定するため、独立したSuspense境界にして
- * 出口情報より先に表示できるようにする(体験改善のためのPromise粒度分割)。
- */
 export async function RouteBoardingStat({ trainSegmentsPromise }: RouteBoardingStatProps) {
   const trainSegments = await trainSegmentsPromise;
   const boardingSegment = trainSegments.find((s) => s.boardingPosition);

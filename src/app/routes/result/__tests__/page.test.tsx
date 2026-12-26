@@ -47,7 +47,7 @@ describe("RouteResultPage", () => {
     const { default: RouteResultPage } = await import("@/app/routes/result/page");
 
     const element = await RouteResultPage({
-      searchParams: Promise.resolve({ mode: "easy" }), // originStationId/destinationId無し
+      searchParams: Promise.resolve({ mode: "easy" }),
     });
     const html = renderToStaticMarkup(element);
 

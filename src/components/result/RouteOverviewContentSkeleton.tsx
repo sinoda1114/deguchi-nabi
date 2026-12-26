@@ -1,6 +1,3 @@
-/**
- * RouteOverviewContent の Suspense fallback。
- */
 export function RouteOverviewContentSkeleton() {
   return (
     <div aria-hidden="true" className="mt-4 grid grid-cols-2 gap-3">

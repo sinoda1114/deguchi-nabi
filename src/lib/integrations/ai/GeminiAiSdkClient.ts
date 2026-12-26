@@ -4,14 +4,7 @@ import { scheduleLangfuseFlush } from "./langfuse-flush";
 import type { OutputTokenBudget } from "./output-token-budget";
 
 const REQUEST_TIMEOUT_MS = 15000;
-// Google Search Grounding は実際にWeb検索を行うため、単発の構造化生成より大幅に時間がかかる
-// (西谷駅→国際センター駅(名駅)の
-// ような遠距離・同名駅の曖昧性解消が絡む検索で実測35秒超のため55秒を確保する)。
-// searchAndGenerateStructuredContentのデフォルト値として使う。呼び出し元の
-// プロンプトが特に長い/複雑な推論を要求する場合(unified-arrival-guide-
-// generation.ts等)は、searchTimeoutMs引数で個別に上書きできる
-// (2026-07-20 fix/unified-guide-exit-first-derivation: 出口→改札の依存関係
-// 明示によりプロンプトが長くなり、55秒では実機でTimeoutErrorを確認したため)。
+// Google 検索を伴う生成は、遠い駅で35秒を超えた実測がある。
 const SEARCH_REQUEST_TIMEOUT_MS = 55000;
 
 interface GoogleGroundingMetadata {
@@ -22,12 +15,6 @@ interface GoogleProviderTelemetryMetadata {
   groundingMetadata?: GoogleGroundingMetadata;
 }
 
-/**
- * apiKeyをDIパターンで受け取り、都度Google providerインスタンスを生成する。
- * integrations/index.tsでの既存DIパターン(GEMINI_API_KEYをコンストラクタ引数として
- * 渡す設計)を踏襲し、providerの生成をこのモジュール内に閉じ込める
- * (呼び出し側にVercel AI SDKの生成処理を漏らさないため)。
- */
 function googleProvider(apiKey: string) {
   return createGoogle({ apiKey });
 }
@@ -41,12 +28,10 @@ function googleProvider(apiKey: string) {
  * `JSON.parse(text) as T` と同じく、呼び出し元がスキーマとTの整合に責任を持つ設計を踏襲)。
  */
 function toObjectSchema(responseSchema: object) {
-  // Validate that responseSchema has safe structure
   if (!responseSchema || typeof responseSchema !== 'object' || Array.isArray(responseSchema)) {
     throw new TypeError('Invalid schema: must be a plain object');
   }
   
-  // Validate required JSON Schema properties
   const schema = responseSchema as Record<string, unknown>;
   if (!schema.type || typeof schema.type !== 'string') {
     throw new TypeError('Invalid schema: missing or invalid "type" property');

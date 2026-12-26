@@ -1,6 +1,3 @@
-/**
- * RouteDiagramSection の Suspense fallback。
- */
 export function RouteDiagramSectionSkeleton() {
   return (
     <div className="flex flex-col gap-4" aria-hidden="true">

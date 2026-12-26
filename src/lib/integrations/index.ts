@@ -6,16 +6,8 @@ import type { StationProviderPort } from "./station-provider/StationProviderPort
 import type { RouteProviderPort } from "./route-provider/RouteProviderPort";
 
 /**
- * integrations の合成ルート。将来、外部データソースへ差し替える際は
- * ここで Adapter の実体だけ切り替える(呼び出し側は Port にのみ依存)。
- *
- * fixture(手動確認済みハードコードデータ)は2026-07-20に廃止した
- * (chore/remove-fixtures)。収録3駅・号車データ西谷発1件のみという
- * 中途半端な収録範囲では「fixtureなら100%確実」という前提自体が
- * 既に崩れており、全駅をAI生成(Gemini Search Grounding)に一本化した
- * 方が一貫性がある、というユーザー判断による。GEMINI_API_KEY /
- * GOOGLE_PLACES_API_KEY が未設定の場合、各Adapterのコンストラクタ・
- * メソッド呼び出し時に自然に失敗する(専用のフォールバック先は無い)。
+ * 外部サービスの実体を選ぶ場所。呼び出し側は Port だけに依存する。
+ * API キーが未設定でも代わりのデータは無く、そのキーを使う検索が失敗する。
  */
 const geminiApiKey = process.env.GEMINI_API_KEY;
 const serperApiKey = process.env.SERPER_API_KEY;

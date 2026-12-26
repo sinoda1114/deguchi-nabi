@@ -68,12 +68,6 @@ export interface KeyInstruction {
   text: string;
 }
 
-/**
- * 到着駅内の詳細導線ステップ種別。改札・出口を明確に分離し、改札後の方向・
- * 自由通路・地下街まで一続きの導線として表現するために追加した(既存の
- * RouteSegmentType「transfer」「exit」は改札・出口をまとめて扱っており、
- * この粒度を表現できないため新設。RouteSegmentは train 区間等でそのまま維持する)。
- */
 export type GuideStepType =
   | "boarding"
   | "alighting"
@@ -96,13 +90,7 @@ export type GuideStepType =
  */
 export interface GuideStep {
   type: GuideStepType;
-  /**
-   * 固有名詞(例: "南改札"、"A7出口")。確認できない場合はステップ自体を生成
-   * しない。改札・出口が複数候補(alternatives)の場合は、先頭候補だけでなく
-   * 全候補名を"/"区切りで連結した文字列にする(例: "みなみ西口 / 5番街方面出口")。
-   * UI側(overview-field.ts・route-timeline-nodes.ts)はtitleをそのまま表示する
-   * だけで済み、単一候補を暗黙の推奨のように見せてしまうことを構造的に防げる。
-   */
+  /** 固有名詞(例: "南改札"、"A7出口")。候補が複数のときは全候補名を " / " でつなぐ。 */
   title: string;
   instruction: string;
   landmarks: string[];
@@ -123,13 +111,6 @@ export interface GuideStep {
 export interface ArrivalGuide {
   steps: GuideStep[];
   destinationDirection: string | null;
-  /**
-   * 改札・出口の3状態(confirmed/alternatives/unavailable)。stepsは既存の
-   * UI(route-timeline-nodes.ts等)向けにconfirmed/alternativesいずれの場合も
-   * ticket_gate/street_exitステップへ変換済みだが、alternatives状態そのもの
-   * (候補一覧・「いずれか」であること)を表示側が正確に扱うためにここでも
-   * 保持する。
-   */
   facility: FacilityRecommendation;
   /**
    * 改札＝出口の UX 判定。facility.pair.exit は書き換えない。
@@ -139,20 +120,8 @@ export interface ArrivalGuide {
 }
 
 /**
- * 乗車位置・改札・出口・改札後の徒歩ルートを1回の検索セッションで統合生成した
- * 結果(unified-arrival-guide-generation.ts参照)。accessibleモード以外向け
- * (council議論2026-07-20)。gate/exitは座標を持たないため、route-search.tsの
- * 座標ベース選定(resolveExitRecommendation)を経由せず直接採用する。
- *
- * boardingPositionは2026-07-20に追加(fix/unified-guide-boarding-and-operator-
- * disambiguation)。同一検索セッションでgateを基準に号車を決めさせることで、
- * 独立した乗車位置生成(旧ai-generation.ts generateBoardingPosition)が
- * 統合生成とは無関係の改札を基準に号車を回答してしまう不整合を防ぐ。
- *
- * facilityは2026-07-22に gate/exit(単一断定 or null)から置き換えた。改札・
- * 出口を confirmed/alternatives/unavailable の3状態で表現し、「Aまたは B」
- * のように2択には絞れているが1つに断定できない情報も(alternativesとして)
- * 隠さず保持する(Fable 5・Codexの独立レビューで一致した結論)。
+ * 1回の検索でまとめて得た乗車位置・改札・出口。号車を改札に合わせるため、
+ * 別々に検索した結果を混ぜない。walkingSteps は今の実装では常に空。
  */
 export interface UnifiedArrivalGuide {
   boardingPosition: {

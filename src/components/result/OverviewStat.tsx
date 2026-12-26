@@ -7,12 +7,6 @@ interface OverviewStatProps {
   secondary?: string;
 }
 
-/**
- * サマリーカード上部の乗車位置・改札・出口欄で共有する見た目
- * (RouteBoardingStat/RouteGateStat/RouteExitStatで使用)。
- * labelで各欄が何を表すかを明示する(改札(ticket_gate)と出口(street_exit)を
- * 別項目として分離した設計変更に伴い追加)。
- */
 export function OverviewStat({ icon, label, primary, secondary }: OverviewStatProps) {
   return (
     <div className="stream-reveal rounded-[var(--radius-card)] bg-black/10 p-3">

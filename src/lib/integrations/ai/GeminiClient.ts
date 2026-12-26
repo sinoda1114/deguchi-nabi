@@ -2,15 +2,8 @@ import type { OutputTokenBudget } from "./output-token-budget";
 import { searchTimeoutWithinDeadline } from "./search-deadline";
 
 const REQUEST_TIMEOUT_MS = 15000;
-// Google Search Grounding は実際にWeb検索を行うため、単発の構造化生成より大幅に時間がかかる
-// (西谷駅→国際センター駅(名駅)のような遠距離・同名駅の曖昧性解消が絡む検索で実測35秒超)。
-// 短いタイムアウトのままだと毎回タイムアウトで失敗し、経路情報が確認できません扱いになってしまう。
-//
-// 2026-07-21: 単一呼び出し方式(single-call-navigator.ts)の改善プロンプトは、
-// 実在確認と適合性検証の分離・複数改札比較・情報源優先順位等を1回の検索に
-// 詰め込んだ長いプロンプトのため、実機検証で55秒の壁を越えてタイムアウトし
-// サイレントにnullを返すケースを確認した(8回実測では38.9〜75.6秒だったが、
-// 実配線検証では2回とも55秒ちょうどでタイムアウトし空振りした)。100秒へ延長する。
+// Google 検索を伴う生成は時間がかかる。1回の検索で経路・号車・改札・出口をまとめて調べる
+// 長いプロンプトでは38.9〜75.6秒かかり、55秒では時間切れになった。
 const SEARCH_REQUEST_TIMEOUT_MS = 100000;
 
 function generateUrl(model: string): string {
@@ -84,14 +77,8 @@ async function callGeminiSearch(
 }
 
 /**
- * Gemini APIでJSON構造化出力を生成する薄いラッパー。
- * 号車・改札・出口の下書き生成に使う(結果は confidence: low 固定で扱うこと。
- * 03_STRUCTURE.md の設計原則「AIを事実の唯一の生成元にしない」に基づき、
- * 呼び出し側は必ず未検証情報として confidence を付与する)。
- *
- * ネットワーク障害・タイムアウト・不正な応答は全て null を返す(例外を投げない)。
- * AI生成はあくまで補助的なフォールバックであり、その障害でルート検索全体を
- * 落としてはならないため。
+ * 失敗はすべて null で返す。AI の障害でルート検索全体を落とさないため。
+ * 呼び出し側は、結果に未検証の情報としての confidence を付ける。
  */
 export async function generateStructuredContent<T>(
   apiKey: string,
@@ -281,11 +268,6 @@ export async function searchAndGenerateStructuredContentWithImage<T>(
   );
 }
 
-/**
- * 検索/画像フェーズで得たテキストをJSON構造化データへ変換する共有ヘルパー。
- * searchAndGenerateStructuredContent と searchAndGenerateStructuredContentWithImage
- * の両方から使い、抽出ロジックの二重管理を防ぐ。
- */
 async function extractStructuredContent<T>(
   apiKey: string,
   model: string,

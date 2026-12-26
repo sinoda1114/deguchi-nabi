@@ -2,7 +2,7 @@
 -- 適用方法: turso db shell <DB名> < src/lib/store/turso-schema.sql
 -- (または turso db shell <DB名> で対話シェルに貼り付ける)
 --
--- kv_cache: AIキャッシュ(改札・出口・号車・経路)の汎用KVストア。
+-- kv_cache: 作り直せるデータのKVストア。今は駅の検索結果だけを保存する。
 --   collection でドメイン(用途)を分け、key で個別レコードを引く。
 --   value_json は任意のJSONを文字列化して保持する。
 --   verified_at はキャッシュを最後に検証/更新した時刻(ISO8601)。
@@ -18,10 +18,10 @@ CREATE TABLE IF NOT EXISTS kv_cache (
   PRIMARY KEY (collection, key)
 );
 
--- rate_limit: レートリミット用(PR4で使用)。ここではDDLのみ用意する。
---   bucket はレート制限の単位(例: IP・ユーザー・エンドポイント)。
---   window_start は固定ウィンドウの開始時刻(epoch秒等の整数)。
---   count は当該ウィンドウ内のカウント。
+-- rate_limit: 回数制限と、使い捨てトークンの再利用防止。
+--   bucket は数える単位(例: IP)。
+--   window_start は固定ウィンドウの開始時刻(epoch秒)。使い捨てトークンでは期限。
+--   count は当該ウィンドウ内の回数。
 CREATE TABLE IF NOT EXISTS rate_limit (
   bucket TEXT NOT NULL,
   window_start INTEGER NOT NULL,

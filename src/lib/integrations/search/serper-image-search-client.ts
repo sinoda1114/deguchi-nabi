@@ -1,12 +1,4 @@
-/**
- * Serper(google.serper.dev)の画像検索APIの薄いクライアント。
- * 改札・出口AI生成のVision統合(vision-grounding.ts)で、駅構内図の画像候補を
- * 探すために使う。
- *
- * ネットワーク障害・タイムアウト・非200・不正な応答は全て空配列を返す
- * (例外を投げない、serper-client.tsと同じ設計方針)。画像検索は補助的な
- * 情報収集であり、その障害でルート検索全体を落としてはならないため。
- */
+/** 失敗はすべて空配列で返す。画像検索の障害でルート検索全体を落とさないため。 */
 
 const IMAGE_SEARCH_URL = "https://google.serper.dev/images";
 const REQUEST_TIMEOUT_MS = 10_000;

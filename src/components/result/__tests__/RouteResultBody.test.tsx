@@ -158,7 +158,7 @@ describe("RouteResultBody", () => {
   });
 
   test("accessibleモードでエレベーター情報が確認できない場合、通常表示にならずエラー画面を返し、履歴も保存しない", async () => {
-    getFacilitiesMock.mockResolvedValue([]); // エレベーターなし
+    getFacilitiesMock.mockResolvedValue([]);
     const { RouteResultBody } = await import("@/components/result/RouteResultBody");
 
     const element = await RouteResultBody({
@@ -170,8 +170,6 @@ describe("RouteResultBody", () => {
     });
     const html = renderToStaticMarkup(element);
 
-    // エラー画面固有の文言(検索へ戻る導線)が出ており、
-    // 「ルートを保存」「この案内について質問する」等の通常導線は出ていないこと。
     expect(html).toContain("検索へ戻る");
     expect(html).not.toContain("この案内について質問する");
     expect(html).not.toContain("ルートを保存");
@@ -246,7 +244,7 @@ describe("RouteResultBody", () => {
     });
 
     expect(addHistoryEntryMock).toHaveBeenCalledTimes(1);
-    resolveFacilities(FACILITIES_WITH_ELEVATOR); // pending promiseを片付ける
+    resolveFacilities(FACILITIES_WITH_ELEVATOR);
   });
 
   test("正常系では出発駅・到着駅を入れ替えた「帰りのルートを見る」リンクを表示する", async () => {
@@ -269,7 +267,7 @@ describe("RouteResultBody", () => {
   });
 
   test("再試行可能なエラー(バリアフリー経路の設備情報を確認できない場合)では「もう一度検索」ボタンも表示する", async () => {
-    getFacilitiesMock.mockResolvedValue([]); // エレベーターなし(accessibleでエラーになる)
+    getFacilitiesMock.mockResolvedValue([]);
     const { RouteResultBody } = await import("@/components/result/RouteResultBody");
 
     const element = await RouteResultBody({
@@ -286,7 +284,7 @@ describe("RouteResultBody", () => {
   });
 
   test("再試行可能なエラー(AI生成失敗の可能性がある経路探索自体の失敗)では「もう一度検索」ボタンも表示する", async () => {
-    findRailRoutesMock.mockResolvedValue([]); // この区間の鉄道経路情報が無い(resolveRouteCandidateがok:falseを返す)
+    findRailRoutesMock.mockResolvedValue([]);
     const { RouteResultBody } = await import("@/components/result/RouteResultBody");
 
     const element = await RouteResultBody({

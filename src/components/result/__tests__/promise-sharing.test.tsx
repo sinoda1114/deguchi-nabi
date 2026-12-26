@@ -131,10 +131,6 @@ const SEARCH_INPUT = {
   accessibility: { avoidStairs: false, preferElevator: false, preferEscalator: false },
 };
 
-/**
- * page.tsx が実際に行っている配線(builderを1回だけ呼び、戻り値のPromiseを
- * 複数の異なるコンポーネントへ props として共有する)を模した spy 付き StationProviderPort。
- */
 function buildSpiedStationProvider(): StationProviderPort & {
   getStationSpy: ReturnType<typeof vi.fn>;
   getPlatformsSpy: ReturnType<typeof vi.fn>;
@@ -180,7 +176,6 @@ describe("page.tsx の Promise as Props 配線(複数の実コンポーネント
   test("trainSegmentsPromiseを4つの異なるコンポーネントへ渡しても、駅・号車情報の取得は1回分しか行われない", async () => {
     const stationProvider = buildSpiedStationProvider();
 
-    // page.tsx と同じく、builder は1回だけ呼び出し、戻り値のPromiseを共有する。
     const trainSegmentsPromise = buildTrainSegments(CHOSEN, { stationProvider });
     const facilitiesPromise = buildTransferAndExitSegments(CANDIDATE, SEARCH_INPUT, {
       stationProvider,

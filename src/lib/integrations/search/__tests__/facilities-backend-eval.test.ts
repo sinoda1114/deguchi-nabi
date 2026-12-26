@@ -29,8 +29,6 @@ import type { StationFacility } from "@/lib/domain/station";
  * 絞って実行できる(開発中に少数駅だけで動作確認するため。未設定なら全20駅)。
  *
  * 実API課金が発生する(最大20駅×2方式=40回の検索+抽出呼び出し)。
- * タイムアウトは20駅×2方式×最大70秒(Grounding: 検索55秒+抽出15秒。
- * Serperパイプライン: 45秒程度)を余裕を持って超える値にする必要がある。
  */
 
 const EVAL_TIMEOUT_MS = 3_600_000;

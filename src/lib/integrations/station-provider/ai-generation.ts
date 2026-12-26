@@ -68,13 +68,6 @@ function resolveFacilityPair(raw: RawFacilityPair): FacilityPair<NamedFacility> 
   };
 }
 
-/**
- * single-call-navigator.tsが返す生の3状態(自己申告のConfidenceLevelのみ)を、
- * 検証度Confidenceオブジェクトへ解決した3状態へ変換する。stateそのもの
- * (confirmed/alternatives/unavailable)は生成層で既に確定しているためここでは
- * 変えず、内側のconfidenceLevel→Confidence変換(groundedAiConfidence、
- * ai_inferred上限medium)だけを行う。
- */
 export function resolveFacilityRecommendationConfidence(
   raw: RawFacilityRecommendation
 ): FacilityRecommendation<NamedFacility> {
@@ -87,11 +80,7 @@ export function resolveFacilityRecommendationConfidence(
   return raw;
 }
 
-/**
- * 同名の改札・出口・駅名が複数存在するケースでGeminiの検索が違う駅を対象に
- * してしまわないよう、概算座標を併記して曖昧性を解消するヒントを作る
- * (arrival-guide-ai-generation.ts / ai-route-generation.ts と同じ狙い)。
- */
+/** 同名の駅や改札を取り違えないよう、概算座標を添える。 */
 export function locationHint(coordinates: Coordinates | null): string {
   if (!coordinates) return "";
   return `(緯度${coordinates.lat.toFixed(4)}・経度${coordinates.lng.toFixed(4)}付近)`;
@@ -161,14 +150,6 @@ export const FACILITIES_SCHEMA = {
   required: ["facilities"],
 };
 
-/**
- * 検証済みの GeneratedFacility を StationFacility へ変換する共有ヘルパー。
- * Search Grounding 版(generateStationFacilities)と Serper 検索パイプライン版
- * (facilities-search-pipeline.ts)の両方から使い、変換ロジックの二重化を防ぐ。
- * confidence の算出方針は呼び出し側で異なる(前者はモデル自己申告をキャップ、
- * 後者は deriveSourceConfidence で採用ソースから導出)ため、confidence と
- * verifiedAt は引数として受け取る。provenance は常に "ai_inferred"。
- */
 export function toStationFacility(
   f: GeneratedFacility,
   confidence: Confidence,
@@ -191,21 +172,7 @@ export function toStationFacility(
   };
 }
 
-/**
- * 駅の改札・出口・エスカレーター/エレベーターの下書き情報を、Google Search
- * Groundingで検索の裏付けを取った上で生成する(旧実装はグラウンディングなしの
- * generateStructuredContentを使っており、モデル内部知識のみで構内図等の
- * 実検索照合が一切行われていなかった。乗換案内の精度改善のための変更)。
- *
- * 鉄道会社公式の駅構内図・公式サイトを最優先の情報源とするようプロンプトで
- * 明示し、確認できない施設は創作させない(既存のarrival-guide-ai-generation.ts
- * / ai-route-generation.tsと同じ設計原則)。同名駅の曖昧性解消のため、
- * coordinatesが渡された場合は緯度経度のヒントも検索プロンプトに含める。
- *
- * 検索グラウンディングが働かなかった場合や、応答が不正な場合(facilitiesが
- * 配列でない等)は空配列を返す(根拠のない推測で埋めないため。過去のレビュー
- * 指摘: 配列であることを検証せず.filter()を呼ぶと実行時エラーになる)。
- */
+/** 検索の裏付けが無いときと応答が不正なときは、推測で埋めず空配列を返す。 */
 export async function generateStationFacilities(
   apiKey: string,
   stationName: string,
@@ -293,31 +260,11 @@ const BOARDING_SCHEMA = {
   required: ["carNumber", "doorPosition", "reason", "confidence"],
 };
 
-/**
- * AI生成ルート(ai-route-generation.ts)が検索で確認できた到着番線ラベル
- * (例:"3")をそのまま乗車位置生成のヒントに使ってよいかを判定する。
- * "pf_"接頭辞の(廃止済みfixture形式の)platformIdは、呼び出し元のデータ
- * 不整合が渡された場合に、無関係な文字列をそのままプロンプトへ混入させない
- * よう除外する(AiStationAdapter.getBoardingPosition側で使用)。
- */
+/** "pf_" で始まる旧形式の ID が番線としてプロンプトに混ざるのを防ぐ。 */
 export function isPlainArrivalPlatformLabel(platformId: string): boolean {
   return platformId.length > 0 && !platformId.startsWith(FIXTURE_PLATFORM_ID_PREFIX);
 }
 
-/**
- * 号車・ドア位置の下書き情報を、Google Search Groundingで検索の裏付けを
- * 取った上で生成する(旧実装はグラウンディングなしのgenerateStructuredContentを
- * 使っており、「一般的に知られている情報」という曖昧な指示のみだった)。
- *
- * 到着ホーム上の階段・エスカレーター・改札に近い停止位置と、列車の進行方向・
- * 編成両数を明示的に照合して号車を決定するようプロンプトで指示する。到着番線
- * や編成によって結果が変わる場合は、その条件をreasonに含めさせる(GPTの検索
- * 手順との比較調査に基づく)。arrivalPlatformNumberが判明していれば検索
- * プロンプトに含め、その番線を優先して回答させる。
- *
- * 検索グラウンディングが働かなかった場合や、応答が不正な場合はnullを返す
- * (根拠のない推測で埋めないため)。
- */
 function platformHintText(arrivalPlatformNumber: string | null): string {
   return arrivalPlatformNumber
     ? `到着番線は${arrivalPlatformNumber}番線と判明しています。この番線での状況を優先して回答してください。`

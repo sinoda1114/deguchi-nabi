@@ -9,11 +9,6 @@ interface RouteTimelineDiagramSectionProps {
   destinationName: string;
 }
 
-/**
- * 経路全体を一目で把握できる縦タイムラインのセクション。
- * train区間とfacilities(出口)の両方が揃って初めて意味を成す図のため、
- * Promise.all で両方を待つ(RouteDiagramSectionと同じ設計方針)。
- */
 export async function RouteTimelineDiagramSection({
   trainSegmentsPromise,
   facilitiesPromise,

@@ -4,7 +4,6 @@ import { GoogleMapsDestinationLink } from "@/components/result/GoogleMapsDestina
 
 interface RouteMapsLinkProps {
   facilitiesPromise: Promise<FacilitiesSearchResult>;
-  /** place 目的地。駅そのものが目的地の場合は null。 */
   destination: MapsDestinationTarget | null;
 }
 

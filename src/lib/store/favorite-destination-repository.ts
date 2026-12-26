@@ -33,10 +33,6 @@ export type AddFavoriteDestinationResult =
   | { ok: true; favoriteDestination: FavoriteDestination }
   | { ok: false; reason: "limit_exceeded" };
 
-/**
- * 同じ駅・施設が既に登録済みなら新規追加せず既存レコードを返す(重複登録防止)。
- * ユーザーあたりの登録上限(MAX_FAVORITES_PER_USER)に達している場合は失敗を返す。
- */
 export async function addFavoriteDestination(
   userId: string,
   input: FavoriteDestinationInput

@@ -1,11 +1,6 @@
 import type { FavoriteDestination, SearchHistoryEntry } from "@/lib/domain/user";
 
-/**
- * 「最近の検索」履歴のうち、目的地の駅が既に「よく使う行き先」に登録済みのものを除外する。
- * よく使う行き先側で既に見えているものを履歴側で二重に見せないための軽量な重複排除。
- * 履歴側は駅IDしか持たないため、kind: "station" の favorite との一致判定のみ行う
- * (place種別のfavoriteとの突き合わせは対象外)。
- */
+/** 履歴は駅 ID しか持たないため、駅のお気に入りとだけ照合する。 */
 export function excludeHistoryDuplicatingFavoriteDestinations(
   history: readonly SearchHistoryEntry[],
   favorites: readonly FavoriteDestination[]

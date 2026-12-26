@@ -69,7 +69,6 @@ describe("generateStationFacilitiesDispatch", () => {
 
   test("serper指定でもSERPER_API_KEY未設定ならgroundingにフォールバック(console.warn)", async () => {
     vi.stubEnv("FACILITIES_SEARCH_BACKEND", "serper");
-    // SERPER_API_KEY は未設定
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     generateStationFacilities.mockResolvedValue([]);
 
@@ -84,7 +83,6 @@ describe("generateStationFacilitiesDispatch", () => {
   test("JINA_API_KEY未設定でもパイプラインにjinaApiKey:nullで渡す", async () => {
     vi.stubEnv("FACILITIES_SEARCH_BACKEND", "serper");
     vi.stubEnv("SERPER_API_KEY", "serper-key");
-    // JINA_API_KEY は未設定
     searchStationFacilitiesViaPipeline.mockResolvedValue([]);
 
     await generateStationFacilitiesDispatch("gemini", "渋谷駅", "JR東日本", ["JR山手線"], null, null);

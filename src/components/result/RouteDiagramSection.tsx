@@ -10,11 +10,6 @@ interface RouteDiagramSectionProps {
   destination: MapsDestinationTarget | null;
 }
 
-/**
- * train区間 + transfer/exitセグメントを結合した簡易ルート図。
- * 2つのPromiseを Promise.all で並行に待つ(どちらかが早く終わっても
- * 図としては両方揃わないと意味を成さないため)。
- */
 export async function RouteDiagramSection({
   trainSegmentsPromise,
   facilitiesPromise,

@@ -28,23 +28,10 @@ import {
 } from "@/lib/integrations/ai/JevClient";
 
 /**
- * 経路生成(ai-route-generation.ts)・改札/出口検索(destination-exit-search-
- * pipeline.ts・arrival-gate-search-pipeline.ts)・統合生成(unified-arrival-
- * guide-generation.ts)に分かれていた多段AIパイプラインを、単一のGemini
- * Search Grounding呼び出し(検索1回+抽出1回)へ置き換える。
- *
- * 背景(2026-07-21、ユーザー判断): 多段パイプラインは「実在するが目的地に
- * 不適切な改札」等の精度問題を繰り返し個別パッチしてきたが、実運用の合格ラインは
- * 「最短・最適」ではなく「実在して矛盾なく辿り着ける(迷わない・嘘でない)」と
- * 再定義された。この基準であれば、目的地からの逆算・複数改札比較・確証の
- * 条件明記・情報源優先順位を1つの詳細なプロンプトに集約した単一呼び出しでも
- * 十分な精度が出ることを実機検証(渋谷・横浜、改札名8回中「嘘・矛盾なし」)で
- * 確認した。加えて、多段パイプライン(経路生成70秒+統合生成105秒、合算最大175秒)
- * に対し、単一呼び出しは実測平均55.6秒(8回、範囲38.9〜75.6秒)と大幅に高速。
- *
- * プロンプト本体はFable・Codexとのレビューを経た改善版(実在確認と適合性検証の
- * 分離、目的地からの逆算手順、複数改札比較義務、確証の条件、情報源優先順位、
- * 情報不足時の対応優先順位を明記)を、動的な出発駅・目的地向けにパラメータ化した。
+ * 経路・号車・改札・出口を、1回の検索と1回の抽出でまとめて生成する。
+ * 段階ごとに分けて検索すると、互いに矛盾する改札や号車が混ざり、時間も長くなる
+ * (実測の平均は55.6秒、範囲は38.9〜75.6秒)。
+ * 目指すのは最短や最適ではなく、「実在して矛盾なく辿り着ける」案内。
  */
 
 // 2026-07-22、gemini-3.5-flashから移行(ユーザー判断)。実機検証(西谷駅→
@@ -79,12 +66,6 @@ export function retrySearchTimeoutMs(attempt1ElapsedMs: number): number | null {
   return Math.min(RETRY_SEARCH_TIMEOUT_MS, remaining);
 }
 
-/** single-call-navigator.ts自身は自己申告のConfidenceLevel(生の文字列)しか
- * 持たず、検証度Confidenceオブジェクト(reasons/verifiedAt等)への変換は
- * AiStationAdapter層(groundedAiConfidence)の責務。domain/facility-
- * recommendation.tsのFacilityPair/FacilityRecommendationはこの型を注入して
- * 生成層でも同じ組・3状態判定ロジックを再利用する。
- */
 export interface RawNamedFacility {
   name: string;
   confidenceLevel: ConfidenceLevel;
@@ -107,13 +88,6 @@ export interface SingleCallNavigatorGuide {
     reason: string;
     confidenceLevel: ConfidenceLevel;
   } | null;
-  /**
-   * 改札・出口を確定(confirmed)/複数候補(alternatives)/不明(unavailable)の
-   * 3状態で表現する(2026-07-22、Fable 5・Codexの独立レビューで一致した結論:
-   * 「confirmed以外は非表示」という全か無かゲートは、「利用する出口: A または
-   * B」のように2択には絞れているが1つに断定できない情報まで丸ごと捨ててしまい、
-   * 既存の設計原則「存在する情報は必ず出す、隠さない」に反していた)。
-   */
   facility: RawFacilityRecommendation;
 }
 
@@ -214,11 +188,6 @@ function locationHint(station: Station): string {
   return parts.join("、");
 }
 
-/**
- * 改善プロンプト(Fable・Codexレビュー反映版)を、動的な出発駅・目的地向けに
- * パラメータ化したもの。西谷駅固定のプレイグラウンド版から、任意の出発駅・
- * 目的地(駅名または施設名)を扱えるよう一般化した。
- */
 export function buildNavigatorSearchPrompt(
   originStation: Station,
   destinationStation: Station,
@@ -226,11 +195,7 @@ export function buildNavigatorSearchPrompt(
   destinationPlaceCoordinates: Coordinates | null = null,
   catalogGate: CatalogGateCandidate | null = null
 ): string {
-  // destinationPlaceCoordinatesは目的地施設自体の実座標(駅の中心座標とは別物)。
-  // 同名・支店違いの施設が複数存在する場合の曖昧性解消に使う
-  // (/ai-review指摘、High: 旧実装(unified-arrival-guide-generation.ts)は
-  // 目的地の実座標をプロンプトへ渡していたが、単一呼び出し方式への移行で
-  // 引き継がれておらず、施設名と駅座標だけで目的地を特定する設計に後退していた)。
+  // 目的地の施設そのものの座標(駅の中心ではない)。同名の施設や別の支店と取り違えないために渡す。
   const destinationPlaceLocationHint = destinationPlaceCoordinates
     ? `緯度${destinationPlaceCoordinates.lat.toFixed(4)}・経度${destinationPlaceCoordinates.lng.toFixed(4)}付近`
     : null;
@@ -524,7 +489,6 @@ async function toGuide(
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         console.warn("[single-call-navigator] JEV candidate selection failed, keeping alternatives:", message);
-        // JEV失敗 → alternatives のまま維持
       }
     }
   }
@@ -606,28 +570,22 @@ async function attemptGenerateSingleCallNavigatorGuide(
  * Phase 1 → Phase 2-C → ルールベースの段階的フォールバック（Phase 1のretry削減効果を維持）。
  */
 async function isFacilityUnavailable(guide: SingleCallNavigatorGuide): Promise<boolean> {
-  // JEVが利用可能な場合、段階的判定を実施
   if (isJevAvailable()) {
     const jevConfig = createJevConfig();
     if (jevConfig) {
-      // Phase 1: Retry gate判定（unavailableの意味的判定によるretry削減 -3〜4秒）
       try {
         const retryGateDecision = await evaluateRetryGate(guide.facility, jevConfig);
         if (retryGateDecision.reason) {
           console.log(`[single-call-navigator] JEV retry gate: ${retryGateDecision.shouldRetry} (${retryGateDecision.reason})`);
         }
-        // Phase 1が retry不要と判定 → 確定（Phase 2-Cは呼ばない）
         if (!retryGateDecision.shouldRetry) {
           return false;
         }
-        // Phase 1が retry必要と判定 → Phase 2-Cでさらに詳細判定
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         console.warn("[single-call-navigator] JEV retry gate evaluation failed, falling back to Phase 2-C:", message);
-        // Phase 2-Cへフォールバック
       }
       
-      // Phase 2-C: Facility完全性評価（confirmedでgate/exitの片方のみをキャッチ）
       try {
         const completenessDecision = await evaluateFacilityCompleteness(guide.facility, jevConfig);
         if (completenessDecision.reason) {
@@ -637,19 +595,13 @@ async function isFacilityUnavailable(guide: SingleCallNavigatorGuide): Promise<b
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         console.warn("[single-call-navigator] JEV completeness evaluation failed, falling back to rule-based:", message);
-        // ルールベースへフォールバック
       }
     }
   }
   
-  // 最終フォールバック: 従来の件数ベース判定
   return guide.facility.state === "unavailable";
 }
 
-/**
- * 二段階生成用: first（最初の非null結果）とfinal（再試行・整合性チェック後）
- * の両方のPromiseを含む実行オブジェクト。
- */
 export interface SingleCallNavigatorRun {
   /** 最初の非null結果。1回目がnullならfinalと同時に決着。findRailRoutes(ヘッダ)が消費 */
   first: Promise<SingleCallNavigatorGuide | null>;
@@ -683,18 +635,6 @@ function boardingAfterRetry(
   return firstGate !== null && firstGate === gateNameOf(second) ? first.boarding : null;
 }
 
-/**
- * 1回目と2回目の結果から最終結果を選択する。経路の整合性を保ちつつ、
- * 改札・出口の品質を向上させる。
- * 
- * 選択ルール:
- * - 片方null → もう一方を返す（現行バグ修正: 1回目を捨てない）
- * - 2回目の改札・出口が悪化 → 1回目を維持
- * - 経路不一致 → 1回目を維持（ヘッダと改札・出口の矛盾を防ぐ）
- * - 経路一致 & 改善 → 1回目の経路 + 2回目の改札・出口
- * 
- * Phase 2: isRouteConsistent()の非同期化に伴い、selectFinalGuide()も非同期化。
- */
 export async function selectFinalGuide(
   first: SingleCallNavigatorGuide | null,
   second: SingleCallNavigatorGuide | null
@@ -702,7 +642,6 @@ export async function selectFinalGuide(
   if (first === null) return second;
   if (second === null) return first;
   
-  // 2回目が悪化していれば1回目を維持
   if (facilityRank(second.facility) <= facilityRank(first.facility)) {
     return first;
   }
@@ -737,18 +676,10 @@ function compareTransferStations(
   return a.transferStationNames.join() === b.transferStationNames.join() ? "same" : "different";
 }
 
-/**
- * 2つの結果が同一経路を表しているか判定する（ルールベース）。
- * 到着路線（末尾）・乗換回数・到着番線で比較。
- * 
- * 路線名・番線の表記揺れを吸収するため正規化して比較。
- * Phase 2: JEV統合後もフォールバックとして維持。
- */
 function isRouteConsistentRuleBased(
   a: SingleCallNavigatorGuide,
   b: SingleCallNavigatorGuide
 ): boolean {
-  // 路線名の正規化: 空白・中黒・末尾の「線」を削除
   const normalizeLine = (s: string) =>
     s
       .replace(/\s+/g, "")
@@ -758,42 +689,30 @@ function isRouteConsistentRuleBased(
   const lastLineA = normalizeLine(a.lines[a.lines.length - 1]);
   const lastLineB = normalizeLine(b.lines[b.lines.length - 1]);
   
-  // 到着路線の一致（完全一致 or 部分一致）
   const sameArrivalLine =
     lastLineA === lastLineB || lastLineA.includes(lastLineB) || lastLineB.includes(lastLineA);
   
-  // 番線の正規化: 数字部分のみを抽出して比較（「3」「3番線」「3番ホーム」を統一）
   const normalizePlatform = (p: string | null) => p?.match(/\d+/)?.[0] ?? null;
   const platformA = normalizePlatform(a.arrivalPlatformNumber);
   const platformB = normalizePlatform(b.arrivalPlatformNumber);
   
-  // 番線の一致（片方がnullなら一致とみなす + 数字部分が一致）
   const samePlatform = !platformA || !platformB || platformA === platformB;
   
   return sameArrivalLine && a.transferCount === b.transferCount && samePlatform;
 }
 
-/**
- * 2つの結果が同一経路を表しているか判定する（非同期版、JEV統合）。
- * 
- * Phase 2: ルールベース判定でfalseの場合、JEVで意味的判定を試行。
- * JEV未設定時やエラー時はルールベース結果にフォールバック。
- */
 export async function isRouteConsistent(
   a: SingleCallNavigatorGuide,
   b: SingleCallNavigatorGuide
 ): Promise<boolean> {
   if (compareTransferStations(a, b) === "different") return false;
 
-  // まずルールベース判定
   const ruleBasedResult = isRouteConsistentRuleBased(a, b);
   
-  // ルールベースでtrue → JEV呼び出し不要（レイテンシ0）
   if (ruleBasedResult) {
     return true;
   }
   
-  // ルールベースでfalse → JEVで意味的判定を試行（JEV利用可能な場合のみ）
   if (isJevAvailable()) {
     const jevConfig = createJevConfig();
     if (jevConfig) {
@@ -810,7 +729,6 @@ export async function isRouteConsistent(
     }
   }
   
-  // フォールバック: ルールベース結果（false）を返す
   return ruleBasedResult;
 }
 
@@ -887,7 +805,6 @@ export function generateSingleCallNavigatorRun(
       return r1;
     }
 
-    // 再試行が必要
     const reason = r1 === null ? "結果がnullだった" : "改札・出口の情報が両方とも確認できなかった";
     console.warn(
       `[single-call-navigator] 1回目の試行で${reason}ため再試行します: origin=${originStation.stationName}, destination=${destinationStation.stationName}`
@@ -900,8 +817,7 @@ export function generateSingleCallNavigatorRun(
     try {
       r2 = await attempt(null, retryTimeoutMs ?? undefined);
     } catch (error) {
-      // 2回目が例外で失敗
-      if (r1 === null) throw error; // 見せられる結果が無い
+      if (r1 === null) throw error;
       console.warn(
         "[single-call-navigator] 再試行が例外で失敗、1回目の結果を採用",
         error instanceof Error ? error.message : String(error)
@@ -909,7 +825,6 @@ export function generateSingleCallNavigatorRun(
       r2 = null;
     }
     
-    // Phase 2: selectFinalGuide()の非同期化に対応
     return await selectFinalGuide(r1, r2);
   });
   

@@ -71,7 +71,6 @@ function isValidFavoriteDestination(value: unknown): value is FavoriteDestinatio
   return false;
 }
 
-/** 未ログイン時のお気に入り目的地一覧をlocalStorageから読み出す。SSR実行時は空配列を返す。 */
 export function listLocalFavoriteDestinations(): FavoriteDestination[] {
   if (!isBrowser()) return [];
   try {
@@ -79,7 +78,6 @@ export function listLocalFavoriteDestinations(): FavoriteDestination[] {
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    // 不正な要素の除去、上限件数の強制の両方を兼ねる(手動編集された場合の保険)。
     return parsed.filter(isValidFavoriteDestination).slice(0, MAX_LOCAL_FAVORITES);
   } catch {
     // 壊れた/古い形式のデータが残っていても致命的にせず空扱いにする
@@ -102,9 +100,6 @@ export type AddLocalFavoriteResult =
   | { ok: true; favoriteDestination: FavoriteDestination }
   | { ok: false; reason: "limit_exceeded" | "storage_error" };
 
-/**
- * 同じ駅・施設が既に登録済みなら新規追加せず既存レコードを返す(サーバー側addFavoriteDestinationと同じ重複防止方針)。
- */
 export function addLocalFavoriteDestination(input: FavoriteDestinationInput): AddLocalFavoriteResult {
   const favorites = listLocalFavoriteDestinations();
   const existing = favorites.find((f) => isSameTarget(f, input));
@@ -131,7 +126,6 @@ export function removeLocalFavoriteDestination(favoriteDestinationId: string): v
   saveAll(listLocalFavoriteDestinations().filter((f) => f.favoriteDestinationId !== favoriteDestinationId));
 }
 
-/** ログイン後にサーバー側へ移行し終えたローカル保存分を消す。 */
 export function clearLocalFavoriteDestinations(): void {
   if (!isBrowser()) return;
   window.localStorage.removeItem(STORAGE_KEY);

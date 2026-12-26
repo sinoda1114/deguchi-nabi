@@ -91,10 +91,10 @@ describe("checkFixedWindowLimit", () => {
 
   test("掃除(cleanup)がエラーを投げても、記録だけして本体の判定結果に影響しない", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.spyOn(Math, "random").mockReturnValue(0); // 常に掃除を発火させる
+    vi.spyOn(Math, "random").mockReturnValue(0);
     executeMock
-      .mockResolvedValueOnce({ rows: [{ count: 1 }] }) // メインのINSERT
-      .mockRejectedValueOnce(new Error("cleanup failed")); // DELETE(掃除)
+      .mockResolvedValueOnce({ rows: [{ count: 1 }] })
+      .mockRejectedValueOnce(new Error("cleanup failed"));
 
     expect(await checkFixedWindowLimit("test:1.2.3.4", 10, 60)).toEqual({ kind: "allowed" });
     await vi.waitFor(() =>

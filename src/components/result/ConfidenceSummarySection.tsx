@@ -9,11 +9,6 @@ interface ConfidenceSummarySectionProps {
   mode: RouteMode;
 }
 
-/**
- * 情報ごとの信頼度サマリー。train区間とfacilitiesの両方が揃って初めて
- * 意味のある集計ができるため、Promise.all で両方を待ってから
- * computeConfidenceSummary(route-search.ts の集約ロジック)を呼ぶ。
- */
 export async function ConfidenceSummarySection({
   trainSegmentsPromise,
   facilitiesPromise,

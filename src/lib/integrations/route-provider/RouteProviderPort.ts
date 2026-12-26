@@ -8,11 +8,7 @@ export interface RailSegmentCandidate {
   toStationName?: string;
   line: string;
   direction: string;
-  /**
-   * ai-route-generation.ts側で検索して確認できた到着番線のラベル文字列
-   * (例:"3")、または未確認なら空文字列(AiStationAdapter.getBoardingPositionの
-   * isPlainArrivalPlatformLabelで判別する)。
-   */
+  /** 検索で確認できた到着番線(例: "3")。未確認なら空文字列。 */
   platformId: string;
   /** 区間ごとの所要時間が分からないときは null。 */
   estimatedMinutes: number | null;

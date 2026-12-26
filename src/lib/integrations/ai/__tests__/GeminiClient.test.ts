@@ -59,7 +59,6 @@ describe("callGemini のタイムアウト設定", () => {
     const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
     const fetchMock = vi
       .fn()
-      // 1回目: 検索フェーズ(google_search tool、groundingMetadata付き)
       .mockResolvedValueOnce(
         jsonResponse({
           candidates: [
@@ -70,7 +69,6 @@ describe("callGemini のタイムアウト設定", () => {
           ],
         })
       )
-      // 2回目: 抽出フェーズ(検索結果テキストをJSON構造化)
       .mockResolvedValueOnce(
         jsonResponse({
           candidates: [{ content: { parts: [{ text: '{"lines":["JR山手線"]}' }] } }],
@@ -87,8 +85,6 @@ describe("callGemini のタイムアウト設定", () => {
       BUDGET
     );
 
-    // 戻り値そのものを検証することで、タイムアウト値だけでなく一連の処理が
-    // 正しく完走している(抽出フェーズが検索結果を握りつぶしていない)ことを保証する。
     expect(result).toEqual({ lines: ["JR山手線"] });
     // 実測(西谷→国際センター駅、遠距離・複数県の同名駅の曖昧性解消込み)で
     // 検索フェーズ単体が35.1秒かかったため、それを上回る猶予(100秒)が検索フェーズのみに

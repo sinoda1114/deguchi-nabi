@@ -27,7 +27,7 @@ import type { StationFacility } from "@/lib/domain/station";
  *     src/lib/integrations/station-provider/__tests__/facilities-vision-eval.test.ts
  *
  * 実API課金が発生する(最大20駅×2方式=40回の検索+抽出呼び出し、うち画像取得も
- * 追加で発生する)。タイムアウトは20駅×2方式×最大70秒を余裕を持って超える値。
+ * 追加で発生する)。
  */
 
 const EVAL_TIMEOUT_MS = 3_600_000;

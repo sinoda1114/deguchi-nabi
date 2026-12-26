@@ -39,12 +39,7 @@ interface GooglePlace {
   websiteUri?: string;
 }
 
-/**
- * Google の businessStatus を Destination.businessStatus に変換する。
- * CLOSED_PERMANENTLY は呼び出し側で候補自体を除外するため、ここには渡らない想定。
- * FUTURE_OPENING・UNSPECIFIED・未指定(施設種別によっては営業状態自体が無い)は
- * 「確認できない」として扱い、フィールドを付与しない(断定しない設計)。
- */
+/** 営業状態を確認できないときは付与しない。CLOSED_PERMANENTLY は呼び出し側で除外済み。 */
 function toDestinationBusinessStatus(
   status: GoogleBusinessStatus | undefined
 ): Destination["businessStatus"] {
@@ -93,10 +88,6 @@ function toDestination(place: GooglePlace, nearestStationCandidates: string[]): 
   };
 }
 
-/**
- * Google Places API (Text Search / Place Details, New) を使う本番用アダプター。
- * 最寄り駅候補は Google 側が返さないため、位置情報から stationProvider で解決する。
- */
 export class GooglePlaceAdapter implements PlaceProviderPort {
   constructor(
     private readonly apiKey: string,
@@ -164,7 +155,6 @@ export class GooglePlaceAdapter implements PlaceProviderPort {
       }
     );
 
-    // 閉店確定の場所は目的地として扱わない(既存の「見つかりません」フローに委ねる)。
     if (!place || place.businessStatus === "CLOSED_PERMANENTLY") return null;
     const nearestStations = place.location
       ? await this.stationProvider.nearestStations(

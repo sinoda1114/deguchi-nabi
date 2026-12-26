@@ -8,29 +8,13 @@ import {
 } from "@/lib/domain/confidence";
 import { extractHostname, type ScoredSearchSource } from "@/lib/services/source-scoring";
 
-/**
- * source-scoring.ts でスコア済みの検索結果から、既存の Confidence 型に沿った
- * 確信度を導出する。「複数の独立ソースが同じ事実を裏付けている場合は確信度を
- * 上げる材料にする」「AIを事実の唯一の生成元にしない」という設計原則を反映する。
- *
- * 重要: このモジュールは capConfidenceForProvenance によるキャップを迂回しない。
- * provenance の既定値は "ai_inferred"(検索結果はAIが取得・要約したものである
- * 前提)であり、公式ドメインが何件裏付けても最終的にはmedium以下に丸められる。
- * 現地調査等で由来が確定している場合のみ、呼び出し側が明示的に別の provenance
- * (例: "surveyed")を渡すこと。
- */
+/** provenance の上限(capConfidenceForProvenance)は、公式の情報源が何件あっても外さない。 */
 
-/** スコアが0以下の候補は「有効なソース」とみなさない(低品質判定含む)。 */
 const MIN_VALID_SCORE = 0;
 
-/** 独立した公式ドメインが2件以上あれば「矛盾なく裏付けられた」とみなす。 */
 const MULTI_SOURCE_THRESHOLD = 2;
 
-/**
- * 公式ソースのURLから一意なホスト名の集合を数える。同一ドメインの重複ページ
- * (例: 同じ駅公式サイト内の別ページ2件)を、独立した2ソースとして誤って
- * 「矛盾なく裏付けられた」扱いしないための独立性判定。
- */
+/** 同じサイトの別ページを、独立した情報源として数えない。 */
 function countUniqueOfficialDomains(officialSources: ScoredSearchSource[]): number {
   const hostnames = new Set(
     officialSources
@@ -79,12 +63,6 @@ function buildReasons(
   return reasons;
 }
 
-/**
- * スコア済み検索結果の配列から Confidence を導出する。
- * - 候補が0件、または有効なソース(score > 0)が0件の場合は unavailable を返す。
- * - 公式ドメインが1件のみなら medium、2件以上で矛盾なく裏付けられていれば high
- *   を仮の確信度とし、最後に capConfidenceForProvenance で provenance 上限を適用する。
- */
 export function deriveSourceConfidence(
   scoredSources: ScoredSearchSource[],
   provenance: Provenance = "ai_inferred"

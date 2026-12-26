@@ -21,7 +21,6 @@ vi.mock("@/lib/integrations/ai/GeminiClient", () => ({
     searchAndGenerateStructuredContentWithSearchText(...args),
 }));
 
-// JevClientのモック
 const mockEvaluateRetryGate = vi.fn();
 const mockIsJevAvailable = vi.fn();
 const mockCreateJevConfig = vi.fn();
@@ -162,7 +161,6 @@ function shareFinalGuide(key: string, generator: () => Promise<SingleCallNavigat
 describe("generateSingleCallNavigatorRun の最終結果", () => {
   afterEach(() => {
     vi.clearAllMocks();
-    // JEVモックをリセット
     mockIsJevAvailable.mockReturnValue(false);
     mockCreateJevConfig.mockReturnValue(null);
     mockEvaluateRetryGate.mockResolvedValue({ shouldRetry: false });
@@ -556,7 +554,7 @@ describe("generateSingleCallNavigatorRun の最終結果", () => {
   });
 
   test("改札・出口の情報が両方とも確認できない(facility unavailable)場合も再試行する。経路一致なら2回目を採用", async () => {
-    const CONSISTENT_RAW = { ...VALID_RAW, lines: ["相鉄本線"] }; // 経路を統一
+    const CONSISTENT_RAW = { ...VALID_RAW, lines: ["相鉄本線"] };
     searchAndGenerateStructuredContentWithSearchText
       .mockResolvedValueOnce(
         mockResult({
@@ -785,7 +783,6 @@ describe("generateSingleCallNavigatorRun の最終結果", () => {
 
       const result = await generateFinalGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
       
-      // unavailableなのでretryされる（従来挙動）
       expect(searchAndGenerateStructuredContentWithSearchText).toHaveBeenCalledTimes(2);
       expect(mockEvaluateRetryGate).not.toHaveBeenCalled();
       expect(result).not.toBeNull();
@@ -807,7 +804,6 @@ describe("generateSingleCallNavigatorRun の最終結果", () => {
 
       const result = await generateFinalGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
       
-      // JEVがshouldRetry=falseを返したのでretryされない
       expect(searchAndGenerateStructuredContentWithSearchText).toHaveBeenCalledTimes(1);
       expect(mockEvaluateRetryGate).toHaveBeenCalledTimes(1);
       expect(result).not.toBeNull();
@@ -832,9 +828,8 @@ describe("generateSingleCallNavigatorRun の最終結果", () => {
 
       const result = await generateFinalGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
       
-      // 1回目でJEVがretryと判定、2回目で成功
       expect(searchAndGenerateStructuredContentWithSearchText).toHaveBeenCalledTimes(2);
-      expect(mockEvaluateRetryGate).toHaveBeenCalledTimes(1); // 2回目はconfirmedなので呼ばれない
+      expect(mockEvaluateRetryGate).toHaveBeenCalledTimes(1);
       expect(result?.facility.state).toBe("confirmed");
     });
 
@@ -861,8 +856,6 @@ describe("generateSingleCallNavigatorRun の最終結果", () => {
 
       const result = await generateFinalGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
       
-      // JEVエラー時はルールベースへフォールバック、unavailableなのでretryされる
-      // 両方unavailableなので1回目を維持
       expect(searchAndGenerateStructuredContentWithSearchText).toHaveBeenCalledTimes(2);
       expect(mockEvaluateRetryGate).toHaveBeenCalled();
       expect(result).not.toBeNull();
@@ -1094,7 +1087,6 @@ describe("isRouteConsistent", () => {
   });
 
   test("ルールベースでtrue → JEV呼び出し不要（レイテンシ0）", async () => {
-    // JEVが有効でも、ルールベースでtrueなら即座にtrueを返す
     mockIsJevAvailable.mockReturnValue(true);
     mockCreateJevConfig.mockReturnValue({ apiKey: "test_key" });
     

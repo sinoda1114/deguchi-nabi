@@ -1,6 +1,3 @@
-/**
- * ConfidenceSummarySection の Suspense fallback。
- */
 export function ConfidenceSummarySectionSkeleton() {
   return (
     <div

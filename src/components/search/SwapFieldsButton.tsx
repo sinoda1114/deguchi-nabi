@@ -8,7 +8,6 @@ interface SwapFieldsButtonProps {
   onPress: () => void;
 }
 
-/** 出発地⇄目的地の入れ替えボタン。上下2本矢印のインラインSVGアイコンを使う。 */
 export function SwapFieldsButton({ isDisabled, isPending, onPress }: SwapFieldsButtonProps) {
   return (
     <div className="-my-2 flex justify-center">

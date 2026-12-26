@@ -46,10 +46,6 @@ const NEARBY_STATION_CACHE = "nearby-stations";
 // 文字数制限ではなく件数制限で絞る。
 const MAX_SEARCH_RESULTS = 20;
 
-/**
- * 号車位置のキャッシュキー用platformId値。実在の platformId(pf_...)と
- * 衝突しないよう区切り文字で分離する。
- */
 function lineBoardingPlatformId(stationId: string, line: string, direction: string): string {
   return `${stationId}::line::${line}::${direction}`;
 }
@@ -122,32 +118,14 @@ async function boardingFromSharedFirst(
 }
 
 /**
- * 全駅の改札・出口・号車情報をGeminiで生成する(confidence: low〜medium)アダプター。
+ * 全駅の改札・出口・号車を Gemini で生成する(confidence は low〜medium)。
  *
- * fixture(手動確認済みハードコードデータ)は2026-07-20に廃止した
- * (chore/remove-fixtures)。収録3駅・号車データ西谷発1件のみという中途半端な
- * 収録範囲では「fixtureなら100%確実」という前提自体が既に崩れており、
- * 全駅をAI生成に一本化した方が一貫性がある、というユーザー判断による。
- *
- * AI生成結果(facilities/boarding/arrival-guide)は永続キャッシュしない
- * (council議論2026-07-20: 検索を伴うAI生成は実行ごとに号車・改札名の
- * 表現が揺れうる性質であり、初回生成結果を90日間固定するTTLキャッシュの
- * 設計自体がこの揺れと相性が悪いと判断。IPレートリミット(PR4)が既に
- * 未認証課金エンドポイントの濫用を防いでいるため、駅単位のキャッシュ・
- * LRU・レート制限機構は撤去し、毎回アドホックに生成する)。
- * nearby-stations(HeartRails検索結果)はAI生成ではなく外部API結果の
- * キャッシュのため、対象外として維持する。
+ * 検索のたびに号車や改札名の表現が揺れ、最初の結果を固定すると誤りも残り続けるため、
+ * 生成結果は永続キャッシュしない。費用は IP ごとの回数制限で抑える。
+ * 永続キャッシュするのは、HeartRails から得た最寄り駅だけ。
  */
 export class AiStationAdapter implements StationProviderPort {
-  /**
-   * HeartRails再照会結果(getStationのlines復元)のインメモリメモ化。
-   * このアダプター自体がintegrations/index.tsでモジュール単位のシングルトンとして
-   * 生成されるため、1リクエスト内の区間数分だけでなく、同一プロセスが複数
-   * リクエストを処理する間(warm起動)も再利用される。stationIdごとにPromiseを
-   * 即座に格納するため、並行呼び出し(同一駅の改札取得とboarding position取得が
-   * 同時に走る場合等)でも再照会が重複しない。issue #59(本番でファイルキャッシュが
-   * 機能しない問題)の恒久対応(DB化)までの緩和策。
-   */
+  /** 同じ駅への並行呼び出しをまとめるため、結果ではなく Promise を持つ。 */
   private readonly heartRailsStationCache = new Map<string, Promise<Station | null>>();
 
   constructor(
@@ -174,16 +152,8 @@ export class AiStationAdapter implements StationProviderPort {
     const decoded = decodeHeartRailsStationId(stationId);
     if (!decoded) return null;
 
-    // decodeだけではlines(乗り入れ路線)が復元できず、本番(Vercel等の読み取り
-    // 専用ファイルシステム)ではnearby-stationsキャッシュが常に効かないため、
-    // 事実上毎回lines空の状態になってしまう。lines空はgenerateStationFacilities
-    // への検索プロンプトを劣化させる(「◯◯駅()の主要な改札名・出口名...」)ため、
-    // HeartRailsへ再照会してlinesを復元する(operatorはHeartRails自体が
-    // 提供しないため再照会しても常に空文字のまま。heartrails.ts参照)。
-    // 再照会が失敗しても、decodeの結果(路線情報なし)を返せば従来通り動作するため、
-    // 従来より悪化することはない。同一stationIdへの重複再照会を避けるため、
-    // Promise自体をheartRailsStationCacheに即座に格納してメモ化する
-    // (1経路の区間数分・同時呼び出し分の重複APIコールを防ぐ)。
+    // ID から復元した駅には路線が無く、検索の精度が下がるため、HeartRails に聞き直す。
+    // 失敗したら路線なしの駅を返す。
     const memoized = this.heartRailsStationCache.get(stationId);
     if (memoized) return memoized;
 
@@ -274,9 +244,6 @@ export class AiStationAdapter implements StationProviderPort {
     line: string,
     direction: string
   ): Promise<BoardingPosition | null> {
-    // 到着番線が判明していればAI下書き生成へ引き渡す。generateRailRoute
-    // (ai-route-generation.ts)が検索で確認できた到着番線ラベルをplatformId経由で
-    // 引き継ぐ。取れない場合はnullのまま(無理に埋めない原則を維持)。
     const { boardingPlatformId, arrivalPlatformNumber } = boardingGenerationKeys(
       stationId,
       platformId,
@@ -344,16 +311,8 @@ export class AiStationAdapter implements StationProviderPort {
     destinationPlaceCoordinates: Coordinates | null,
     originStationId?: string
   ): Promise<UnifiedArrivalGuide | null> {
-    // 2026-07-21: 経路生成(RouteProviderPort.findRailRoutes)・改札/出口検索
-    // (destination-exit-search-pipeline.ts・arrival-gate-search-pipeline.ts)・
-    // 統合生成(unified-arrival-guide-generation.ts)に分かれていた多段AI
-    // パイプラインを、単一のGemini Search Grounding呼び出し(single-call-
-    // navigator.ts)へ置き換えた(ユーザー判断、single-call-navigator.tsの
-    // JSDoc参照)。originStationIdが渡された場合、AiRouteAdapter.findRailRoutes
-    // と同じ生成結果をキャッシュキー経由で共有し、1リクエストでGeminiを2回
-    // 呼ばないようにする。originStationIdが渡されない(StationProviderPortの
-    // 既存実装が呼ぶ場合を想定した任意パラメータ)場合はoriginStationNameのみで
-    // 出発駅を組み立てる(位置情報なしのフォールバック)。
+    // originStationId があれば AiRouteAdapter.findRailRoutes と同じ生成結果を共有し、
+    // Gemini を2回呼ばない。無ければ、位置情報のない出発駅を名前だけで組み立てる。
     const originStation = originStationId ? await this.getStation(originStationId) : null;
     const originStationForGuide: Station = originStation ?? {
       stationId: originStationId ?? "",

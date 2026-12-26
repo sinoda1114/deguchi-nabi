@@ -7,7 +7,6 @@ describe("WarningBadgeList", () => {
     const html = renderToStaticMarkup(
       <WarningBadgeList texts={["警告その1", "警告その2"]} />
     );
-    // <ul>が1つだけ(1枚の箱にまとまっている)であること。
     expect((html.match(/<ul/g) ?? []).length).toBe(1);
     expect((html.match(/<li/g) ?? []).length).toBe(2);
     expect(html).toContain("警告その1");

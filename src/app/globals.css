@@ -120,9 +120,6 @@ body {
   color: var(--foreground);
 }
 
-/* 横スクロール可能なチップ列(お気に入り目的地等)で、スクロールバー自体は
-   ノイズなので隠しつつ横スクロール操作性は残す。右端は fade-mask-r と
-   組み合わせて「まだ続きがある」ことを示す。 */
 .scrollbar-hide {
   scrollbar-width: none;
   -ms-overflow-style: none;

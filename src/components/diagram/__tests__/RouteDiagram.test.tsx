@@ -87,7 +87,6 @@ describe("RouteDiagram", () => {
     const html = renderToStaticMarkup(
       <RouteDiagram segments={[TRAIN_SEGMENT, TRANSFER_SEGMENT, EXIT_SEGMENT]} />
     );
-    // StationNodeのバッジは各セグメントの連番(1,2,3)を持つ
     expect(html).toContain(">1<");
     expect(html).toContain(">2<");
     expect(html).toContain(">3<");

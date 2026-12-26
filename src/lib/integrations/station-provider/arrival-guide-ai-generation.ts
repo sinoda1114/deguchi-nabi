@@ -1,6 +1,3 @@
-// Vercel AI SDK版クライアントを使用する(縦切りPoC対象箇所)。GeminiClient.ts自体・
-// ai-route-generation.ts / station-provider/ai-generation.ts の Search Grounding呼び出しは
-// 今回のスコープ外のため変更していない(docs参照)。
 import { searchAndGenerateStructuredContent } from "@/lib/integrations/ai/GeminiAiSdkClient";
 import type { OutputTokenBudget } from "@/lib/integrations/ai/output-token-budget";
 import type { GuideStep, GuideStepType } from "@/lib/domain/route";
@@ -74,12 +71,7 @@ const NARRATIVE_SCHEMA = {
   required: ["steps"],
 };
 
-/**
- * 同名の改札・出口名(「中央改札」「東口」等)が複数の駅に存在するケースで
- * Geminiの検索が違う駅を対象にしてしまわないよう、概算座標を併記して
- * 曖昧性を解消するヒントを作る(ai-route-generation.tsのlocationHintと
- * 同じ狙い。AIレビュー指摘に基づく)。
- */
+/** 同名の改札や出口を取り違えないよう、概算座標を添える。 */
 function locationHint(coordinates: Coordinates | null): string {
   if (!coordinates) return "";
   return `(緯度${coordinates.lat.toFixed(4)}・経度${coordinates.lng.toFixed(4)}付近)`;
