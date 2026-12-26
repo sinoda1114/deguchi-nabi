@@ -3,6 +3,7 @@ import { loadMember } from "@/lib/auth/member";
 import { isAdminUser } from "@/lib/auth/admin";
 import { listFeedback } from "@/lib/store/feedback-repository";
 import { FEEDBACK_CATEGORY_LABEL } from "@/lib/domain/feedback";
+import { formatDateTime } from "@/lib/format-date-time";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { MemberUnavailableScreen } from "@/components/layout/MemberUnavailableScreen";
 import { FeedbackStatusSelector } from "@/components/admin/FeedbackStatusSelector";
@@ -54,7 +55,7 @@ export default async function AdminFeedbackPage() {
                   <p className="mt-2 text-xs text-[var(--foreground)]">{f.comment}</p>
                 ) : null}
                 <p className="mt-2 text-[11px] text-[var(--foreground-muted)]">
-                  ルートID: {f.routeGuideId} ・ {new Date(f.createdAt).toLocaleString("ja-JP")}
+                  ルートID: {f.routeGuideId} ・ {formatDateTime(f.createdAt)}
                 </p>
               </div>
             ))}

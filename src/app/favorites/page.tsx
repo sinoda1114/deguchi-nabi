@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { loadMember } from "@/lib/auth/member";
 import { listFavorites } from "@/lib/store/favorite-repository";
+import { buildSavedRouteUrl } from "@/lib/services/station-route-link";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { MemberUnavailableScreen } from "@/components/layout/MemberUnavailableScreen";
 import { RemoveButton } from "@/components/favorites/RemoveButton";
@@ -31,7 +32,7 @@ export default async function FavoritesPage() {
                 className="flex items-center justify-between rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5"
               >
                 <Link
-                  href={`/routes/result?originType=station&originStationId=${f.query.originStationId}&destinationType=station&destinationId=${f.query.destinationStationId}&mode=${f.query.mode}`}
+                  href={buildSavedRouteUrl(f.query)}
                   className="flex-1 text-sm font-semibold"
                 >
                   {f.label}

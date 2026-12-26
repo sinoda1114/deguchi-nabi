@@ -42,10 +42,13 @@ export const POST = memberApi(async (req: NextRequest) => {
     return NextResponse.json({ error: "保存に必要な情報が不足しています" }, { status: 400 });
   }
 
-  const favorite = await addFavorite(user.userId, routeGuideId, label, {
+  const result = await addFavorite(user.userId, routeGuideId, label, {
     originStationId: query.originStationId,
     destinationStationId: query.destinationStationId,
     mode: query.mode,
   });
-  return NextResponse.json({ favorite });
+  if (!result.ok) {
+    return NextResponse.json({ error: "保存できるルートの上限に達しています" }, { status: 409 });
+  }
+  return NextResponse.json({ favorite: result.favorite });
 });

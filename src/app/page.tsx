@@ -5,6 +5,7 @@ import { listHistory } from "@/lib/store/history-repository";
 import { listFavorites } from "@/lib/store/favorite-repository";
 import { listFavoriteDestinations } from "@/lib/store/favorite-destination-repository";
 import { excludeHistoryDuplicatingFavoriteDestinations } from "@/lib/services/recent-history-dedup";
+import { buildSavedRouteUrl } from "@/lib/services/station-route-link";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { SearchForm } from "@/components/search/SearchForm";
 
@@ -21,7 +22,8 @@ export default async function Home() {
   const [homeStation, savedRoutes, favoriteDestinations, history] =
     member.kind === "signed_in" ? member.data : [null, [], [], []];
 
-  const favorites = savedRoutes.slice(0, 3);
+  // 登録順に並んでいるので、新しい方から3件を取る
+  const favorites = savedRoutes.slice(-3).reverse();
   // よく使う行き先に既に登録済みの目的地は、最近の検索側で二重に見せない
   const recentHistory = excludeHistoryDuplicatingFavoriteDestinations(
     history,
@@ -45,7 +47,7 @@ export default async function Home() {
               {favorites.map((f) => (
                 <li key={f.favoriteId}>
                   <Link
-                    href={`/routes/result?originType=station&originStationId=${f.query.originStationId}&destinationType=station&destinationId=${f.query.destinationStationId}&mode=${f.query.mode}`}
+                    href={buildSavedRouteUrl(f.query)}
                     className="block rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-semibold hover:border-[var(--accent)]"
                   >
                     {f.label}
@@ -63,7 +65,7 @@ export default async function Home() {
               {recentHistory.map((h) => (
                 <li key={h.historyId}>
                   <Link
-                    href={`/routes/result?originType=station&originStationId=${h.query.originStationId}&destinationType=station&destinationId=${h.query.destinationStationId}&mode=${h.query.mode}`}
+                    href={buildSavedRouteUrl(h.query)}
                     className="block rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm hover:border-[var(--accent)]"
                   >
                     {h.originLabel} → {h.destinationLabel}

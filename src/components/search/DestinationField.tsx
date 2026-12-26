@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Input } from "@heroui/react";
-import { ApiError, apiFetch, searchFailureMessage } from "@/lib/api-client";
+import { apiFetch, failureMessage } from "@/lib/api-client";
 import { useDismiss } from "@/lib/hooks/useDismiss";
 import { useDebouncedValue } from "@/lib/hooks/useDebouncedValue";
+import { SEARCH_FAILED_MESSAGE } from "@/lib/hooks/useStationSearch";
 import type { SearchCandidate } from "@/lib/services/place-resolution";
 import {
   candidateLabel,
@@ -82,7 +83,7 @@ export function DestinationField({
         query: debouncedQuery,
         candidates: [],
         notice: null,
-        error: searchFailureMessage(error),
+        error: failureMessage(error, SEARCH_FAILED_MESSAGE),
       }))
       .then((search) => {
         if (!cancelled) setLatestSearch(search);
@@ -151,9 +152,7 @@ export function DestinationField({
     } catch (error) {
       // 検索自体は継続できるよう、ボタンを再度押し直せる状態に戻しつつエラーだけ表示する
       setSaveError(
-        error instanceof ApiError
-          ? error.message
-          : "目的地の登録に失敗しました。もう一度お試しください。"
+        failureMessage(error, "目的地の登録に失敗しました。もう一度お試しください。")
       );
     } finally {
       setSavingKey(null);

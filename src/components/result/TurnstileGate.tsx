@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { apiFetch, ApiError } from "@/lib/api-client";
+import { apiFetch, failureMessage } from "@/lib/api-client";
 
 const SCRIPT_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 
@@ -79,12 +79,15 @@ export function TurnstileGate({ siteKey, searchQuery }: TurnstileGateProps) {
             turnstileToken: token,
           }),
         });
+        // 確認中に検索画面へ戻った人を、結果画面へ引き戻さない。
+        if (cancelled) return;
         const params = new URLSearchParams(searchQuery);
         params.set("pass", pass);
         router.replace(`/routes/result?${params.toString()}`);
       } catch (e) {
+        if (cancelled) return;
         setVerifying(false);
-        setError(e instanceof ApiError ? e.message : "確認に失敗しました。もう一度お試しください。");
+        setError(failureMessage(e, "確認に失敗しました。もう一度お試しください。"));
         if (widgetId) api.reset(widgetId);
       }
     }

@@ -13,7 +13,7 @@ import {
   estimateWalkingMinutes,
 } from "@/lib/services/walking-estimate";
 import { addHistoryEntry } from "@/lib/store/history-repository";
-import { buildReturnRouteUrl } from "@/lib/services/return-route-link";
+import { buildReturnRouteUrl } from "@/lib/services/station-route-link";
 import type { AccessibilityCondition, RouteMode } from "@/lib/domain/route";
 import { routeProvider, stationProvider, placeProvider } from "@/lib/integrations";
 import { runWithSearchDeadline } from "@/lib/integrations/ai/search-deadline";

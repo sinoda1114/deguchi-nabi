@@ -66,6 +66,14 @@ export function loadSearchFormDraft(): SearchFormDraft | null {
   }
 }
 
+export function clearSearchFormDraft(): void {
+  try {
+    window.sessionStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // sessionStorage が使えない端末には、下書きも残っていない。
+  }
+}
+
 export function saveSearchFormDraft(draft: SearchFormDraft): void {
   try {
     const { destination, mode } = draft;

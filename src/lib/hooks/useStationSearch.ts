@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { apiFetch, searchFailureMessage } from "@/lib/api-client";
+import { apiFetch, failureMessage } from "@/lib/api-client";
 import type { Station } from "@/lib/domain/station";
 import { useDebouncedValue } from "./useDebouncedValue";
+
+export const SEARCH_FAILED_MESSAGE =
+  "検索に失敗しました。通信状況を確認して、もう一度お試しください。";
 
 export type StationSearchResult =
   | { kind: "found"; stations: Station[] }
@@ -26,7 +29,7 @@ export function useStationSearch(query: string): StationSearchResult | null {
       )
       .catch((error): StationSearchResult => ({
         kind: "failed",
-        message: searchFailureMessage(error),
+        message: failureMessage(error, SEARCH_FAILED_MESSAGE),
       }))
       .then((result) => {
         if (!cancelled) setLatest({ query: debounced, result });

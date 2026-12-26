@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { buildReturnRouteUrl } from "@/lib/services/return-route-link";
+import { buildReturnRouteUrl } from "@/lib/services/station-route-link";
 
 describe("buildReturnRouteUrl", () => {
   test("出発駅と到着駅を入れ替えたstation→station形式のURLを組み立てる", () => {

@@ -45,8 +45,8 @@ export function RouteOverviewCard({
 }: RouteOverviewCardProps) {
   return (
     <div className="rounded-[var(--radius-card)] bg-[var(--accent)] p-5 text-[var(--accent-foreground)]">
-      <div className="flex items-center justify-between">
-        <span className="inline-block rounded-[var(--radius-pill)] bg-black/10 px-2.5 py-1 text-xs font-bold">
+      <div className="flex items-start justify-between gap-2">
+        <span className="inline-block shrink-0 rounded-[var(--radius-pill)] bg-black/10 px-2.5 py-1 text-xs font-bold">
           {ROUTE_MODE_LABEL[mode]}モード
         </span>
         {canSave ? (
