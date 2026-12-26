@@ -1,14 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { stationProvider } from "@/lib/integrations";
+import { parseCoordinatesParam } from "@/lib/services/place-resolution";
 
 export async function GET(req: NextRequest) {
-  const lat = Number(req.nextUrl.searchParams.get("lat"));
-  const lng = Number(req.nextUrl.searchParams.get("lng"));
-
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+  const coordinates = parseCoordinatesParam(
+    req.nextUrl.searchParams.get("lat"),
+    req.nextUrl.searchParams.get("lng")
+  );
+  if (!coordinates) {
     return NextResponse.json({ error: "lat/lng が不正です" }, { status: 400 });
   }
 
-  const stations = await stationProvider.nearestStations(lat, lng, 5);
+  const stations = await stationProvider.nearestStations(coordinates.lat, coordinates.lng, 5);
   return NextResponse.json({ stations });
 }

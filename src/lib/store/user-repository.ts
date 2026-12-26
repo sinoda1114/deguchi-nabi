@@ -44,9 +44,15 @@ export async function createUser(email: string, password: string): Promise<User 
   return inserted ? toPublicUser(user) : null;
 }
 
+// 未登録のメールアドレスでも同じ計算をし、応答時間から登録の有無が分からないようにする。
+const UNREGISTERED_SALT = randomBytes(16).toString("hex");
+
 export async function verifyUser(email: string, password: string): Promise<User | null> {
   const user = await getUserDataStore().findUserByEmail(email);
-  if (!user) return null;
+  if (!user) {
+    hashPassword(password, UNREGISTERED_SALT);
+    return null;
+  }
   const hash = hashPassword(password, user.passwordSalt);
   const a = Buffer.from(hash, "hex");
   const b = Buffer.from(user.passwordHash, "hex");

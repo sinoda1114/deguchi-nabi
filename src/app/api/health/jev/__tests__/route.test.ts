@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { GET } from "../route";
 
+const session = vi.hoisted(() => ({ userId: "admin" as string | null }));
+vi.mock("@/lib/auth/session", () => ({
+  getSessionUser: async () => (session.userId ? { userId: session.userId } : null),
+}));
 vi.mock("@/lib/integrations/jev/JevClient", () => ({
   checkJevHealth: vi.fn(),
 }));
@@ -8,6 +12,16 @@ vi.mock("@/lib/integrations/jev/JevClient", () => ({
 describe("GET /api/health/jev", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv("ADMIN_USER_IDS", "admin");
+    session.userId = "admin";
+  });
+
+  it.each([null, "member"])("管理者でない利用者(%s)は 403 で、外部の JEV を呼ばない", async (userId) => {
+    session.userId = userId;
+    const { checkJevHealth } = await import("@/lib/integrations/jev/JevClient");
+
+    expect((await GET()).status).toBe(403);
+    expect(checkJevHealth).not.toHaveBeenCalled();
   });
 
   it("JEVヘルスチェックが成功した場合は200を返す", async () => {
