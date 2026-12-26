@@ -29,10 +29,10 @@ describe.runIf(shouldRun)("TursoKvStore 結合テスト(実DB・手動実行専�
   const store = new TursoKvStore();
 
   afterAll(async () => {
-    await store.deleteByKeyPrefix(COLLECTION, "");
+    await getTursoClient().execute("DELETE FROM kv_cache WHERE collection = ?", [COLLECTION]);
   });
 
-  test("set → get → count → deleteByKeyPrefix の一連が実DBで往復する", async () => {
+  test("set → get → 上書きの一連が実DBで往復する", async () => {
     await store.set(COLLECTION, "st_1:north", { text: "北改札" }, { ttlDays: 30 });
     await store.set(COLLECTION, "st_1:south", { text: "南改札" }, { ttlDays: null });
 
@@ -44,32 +44,9 @@ describe.runIf(shouldRun)("TursoKvStore 結合テスト(実DB・手動実行専�
     const gotNoTtl = await store.get<{ text: string }>(COLLECTION, "st_1:south");
     expect(gotNoTtl?.expiresAt).toBeNull();
 
-    expect(await store.countByKeyPrefix(COLLECTION, "st_1:")).toBe(2);
-
-    // 上書きで created_at が保たれることを確認(件数は増えない)。
     await store.set(COLLECTION, "st_1:north", { text: "北口" }, { ttlDays: 30 });
-    expect(await store.countByKeyPrefix(COLLECTION, "st_1:")).toBe(2);
     const updated = await store.get<{ text: string }>(COLLECTION, "st_1:north");
     expect(updated?.value).toEqual({ text: "北口" });
-
-    const deleted = await store.deleteByKeyPrefix(COLLECTION, "st_1:");
-    expect(deleted).toBe(2);
-    expect(await store.countByKeyPrefix(COLLECTION, "st_1:")).toBe(0);
-    expect(await store.get(COLLECTION, "st_1:north")).toBeNull();
-  });
-
-  test("deleteOldestByKeyPrefix が最古1件を削除する", async () => {
-    await store.set(COLLECTION, "old:a", "1", { ttlDays: null });
-    // created_at の差を作る。
-    await new Promise((r) => setTimeout(r, 1100));
-    await store.set(COLLECTION, "old:b", "2", { ttlDays: null });
-
-    await store.deleteOldestByKeyPrefix(COLLECTION, "old:");
-
-    expect(await store.get(COLLECTION, "old:a")).toBeNull();
-    expect(await store.get(COLLECTION, "old:b")).not.toBeNull();
-
-    await store.deleteByKeyPrefix(COLLECTION, "old:");
   });
 
   test("getTursoClient はシングルトンを返す", () => {

@@ -2,9 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   buildNavigatorSearchPrompt,
   buildSharedGuideCacheKey,
-  generateSingleCallNavigatorGuide,
   generateSingleCallNavigatorRun,
-  getSharedSingleCallNavigatorGuide,
   getSharedSingleCallNavigatorRun,
   isRouteConsistent,
   peekSharedSingleCallNavigatorRun,
@@ -150,7 +148,18 @@ describe("buildNavigatorSearchPrompt", () => {
   });
 });
 
-describe("generateSingleCallNavigatorGuide", () => {
+function generateFinalGuide(...args: Parameters<typeof generateSingleCallNavigatorRun>) {
+  return generateSingleCallNavigatorRun(...args).final;
+}
+
+function shareFinalGuide(key: string, generator: () => Promise<SingleCallNavigatorGuide | null>) {
+  return getSharedSingleCallNavigatorRun(key, () => {
+    const guide = generator();
+    return { first: guide, final: guide };
+  }).final;
+}
+
+describe("generateSingleCallNavigatorRun の最終結果", () => {
   afterEach(() => {
     vi.clearAllMocks();
     // JEVモックをリセット
@@ -185,7 +194,7 @@ describe("generateSingleCallNavigatorGuide", () => {
       )
     );
 
-    const result = await generateSingleCallNavigatorGuide(
+    const result = await generateFinalGuide(
       "key",
       sakae,
       sakae,
@@ -225,7 +234,7 @@ describe("generateSingleCallNavigatorGuide", () => {
       )
     );
 
-    const result = await generateSingleCallNavigatorGuide("key", sakae, sakae, "店");
+    const result = await generateFinalGuide("key", sakae, sakae, "店");
     expect(result?.transferCount).toBe(0);
     expect(result?.lines).toEqual([ON_STATION_RAIL_LINE_LABEL]);
   });
@@ -233,7 +242,7 @@ describe("generateSingleCallNavigatorGuide", () => {
   test("正常な抽出結果からguideを組み立てる(改札・出口は1組のみ→confirmed)", async () => {
     searchAndGenerateStructuredContentWithSearchText.mockResolvedValue(mockResult(VALID_RAW));
 
-    const result = await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
+    const result = await generateFinalGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
 
     expect(result).not.toBeNull();
     expect(result?.lines).toEqual(["相鉄・東急直通線"]);
@@ -267,7 +276,7 @@ describe("generateSingleCallNavigatorGuide", () => {
       searchAndGenerateStructuredContentWithSearchText.mockResolvedValue(
         mockResult(raw(overrides), searchText)
       );
-      const guide = await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
+      const guide = await generateFinalGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
       return guide?.transferStationNames;
     };
 
@@ -332,7 +341,7 @@ describe("generateSingleCallNavigatorGuide", () => {
       )
     );
 
-    const result = await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
+    const result = await generateFinalGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
     expect(result?.facility.state).toBe("alternatives");
     if (result?.facility.state === "alternatives") {
       expect(result.facility.pairs).toHaveLength(2);
@@ -362,7 +371,7 @@ describe("generateSingleCallNavigatorGuide", () => {
       )
     );
 
-    const result = await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
+    const result = await generateFinalGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
     expect(result?.facility.state).toBe("unavailable");
   });
 
@@ -379,7 +388,7 @@ describe("generateSingleCallNavigatorGuide", () => {
       )
     );
 
-    const result = await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
+    const result = await generateFinalGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
     expect(result?.facility.state).toBe("unavailable");
   });
 
@@ -393,7 +402,7 @@ describe("generateSingleCallNavigatorGuide", () => {
       })
     );
 
-    const result = await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
+    const result = await generateFinalGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
     expect(result?.boarding).toBeNull();
   });
 
@@ -406,7 +415,7 @@ describe("generateSingleCallNavigatorGuide", () => {
       })
     );
 
-    const result = await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
+    const result = await generateFinalGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
     expect(result?.facility.state).toBe("unavailable");
   });
 
@@ -423,7 +432,7 @@ describe("generateSingleCallNavigatorGuide", () => {
       )
     );
 
-    const result = await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
+    const result = await generateFinalGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
     expect(result?.facility).toEqual({
       state: "confirmed",
       pair: {
@@ -442,7 +451,7 @@ describe("generateSingleCallNavigatorGuide", () => {
           "道玄坂改札を出て、改札口の先の出入口から出口へ進みます。")
       );
 
-      const result = await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
+      const result = await generateFinalGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
       expect(result?.facility).toMatchObject({
         state: "confirmed",
         pair: { gate: { name: "道玄坂改札" }, exit: null },
@@ -460,7 +469,7 @@ describe("generateSingleCallNavigatorGuide", () => {
       })
     );
 
-    const result = await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
+    const result = await generateFinalGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
     expect(result?.facility.state).toBe("unavailable");
   });
 
@@ -472,7 +481,7 @@ describe("generateSingleCallNavigatorGuide", () => {
       })
     );
 
-    const result = await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
+    const result = await generateFinalGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
     expect(result).toBeNull();
     expect(searchAndGenerateStructuredContentWithSearchText).toHaveBeenCalledTimes(2);
   });
@@ -482,7 +491,7 @@ describe("generateSingleCallNavigatorGuide", () => {
       mockResult({ ...VALID_RAW, lines: ["相鉄新横浜線・東急新横浜線直通"] })
     );
 
-    const result = await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
+    const result = await generateFinalGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
     expect(result?.lines).toEqual(["相鉄新横浜線・東急新横浜線直通"]);
   });
 
@@ -496,7 +505,7 @@ describe("generateSingleCallNavigatorGuide", () => {
       })
     );
 
-    const result = await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
+    const result = await generateFinalGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
     expect(result?.facility.state).toBe("confirmed");
     if (result?.facility.state === "confirmed") {
       expect(result.facility.pair.gate).toBeNull();
@@ -512,7 +521,7 @@ describe("generateSingleCallNavigatorGuide", () => {
       })
     );
 
-    const result = await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
+    const result = await generateFinalGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
     expect(result?.boarding).toBeNull();
   });
 
@@ -524,7 +533,7 @@ describe("generateSingleCallNavigatorGuide", () => {
       })
     );
 
-    const result = await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
+    const result = await generateFinalGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
     expect(result?.boarding?.carNumber).toBe(16);
   });
 
@@ -533,7 +542,7 @@ describe("generateSingleCallNavigatorGuide", () => {
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(mockResult(VALID_RAW));
 
-    const result = await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
+    const result = await generateFinalGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
     expect(result).not.toBeNull();
     expect(searchAndGenerateStructuredContentWithSearchText).toHaveBeenCalledTimes(2);
   });
@@ -541,7 +550,7 @@ describe("generateSingleCallNavigatorGuide", () => {
   test("2回ともnullの場合、最終的にnullを返し3回目は試行しない", async () => {
     searchAndGenerateStructuredContentWithSearchText.mockResolvedValue(null);
 
-    const result = await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
+    const result = await generateFinalGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
     expect(result).toBeNull();
     expect(searchAndGenerateStructuredContentWithSearchText).toHaveBeenCalledTimes(2);
   });
@@ -558,7 +567,7 @@ describe("generateSingleCallNavigatorGuide", () => {
       )
       .mockResolvedValueOnce(mockResult(CONSISTENT_RAW));
 
-    const result = await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
+    const result = await generateFinalGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
     expect(searchAndGenerateStructuredContentWithSearchText).toHaveBeenCalledTimes(2);
     expect(result?.facility).toEqual({
       state: "confirmed",
@@ -579,7 +588,7 @@ describe("generateSingleCallNavigatorGuide", () => {
       })
     );
 
-    const result = await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
+    const result = await generateFinalGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
     expect(searchAndGenerateStructuredContentWithSearchText).toHaveBeenCalledTimes(2);
     expect(result).not.toBeNull();
     expect(result?.lines).toEqual(["相鉄本線"]);
@@ -589,7 +598,7 @@ describe("generateSingleCallNavigatorGuide", () => {
   test("1回目で正常な結果が返る場合、2回目(リトライ)は呼ばれない", async () => {
     searchAndGenerateStructuredContentWithSearchText.mockResolvedValue(mockResult(VALID_RAW));
 
-    await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
+    await generateFinalGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
     expect(searchAndGenerateStructuredContentWithSearchText).toHaveBeenCalledTimes(1);
   });
 
@@ -606,7 +615,7 @@ describe("generateSingleCallNavigatorGuide", () => {
       })
     );
 
-    const result = await generateSingleCallNavigatorGuide(
+    const result = await generateFinalGuide(
       "key",
       NISHIYA,
       SHIBUYA,
@@ -625,7 +634,7 @@ describe("generateSingleCallNavigatorGuide", () => {
       mockResult({ lines: ["JR山手線"], transferCount: 0, estimatedMinutes: 13 })
     );
 
-    await generateSingleCallNavigatorGuide(
+    await generateFinalGuide(
       "key",
       NISHIYA,
       SHIBUYA,
@@ -641,7 +650,7 @@ describe("generateSingleCallNavigatorGuide", () => {
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(mockResult(VALID_RAW));
 
-    const result = await generateSingleCallNavigatorGuide(
+    const result = await generateFinalGuide(
       "key",
       NISHIYA,
       SHIBUYA,
@@ -751,7 +760,7 @@ describe("generateSingleCallNavigatorGuide", () => {
       )
     );
 
-    const result = await generateSingleCallNavigatorGuide(
+    const result = await generateFinalGuide(
       "key",
       NISHIYA,
       SHIBUYA,
@@ -774,7 +783,7 @@ describe("generateSingleCallNavigatorGuide", () => {
         })
       );
 
-      const result = await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
+      const result = await generateFinalGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
       
       // unavailableなのでretryされる（従来挙動）
       expect(searchAndGenerateStructuredContentWithSearchText).toHaveBeenCalledTimes(2);
@@ -796,7 +805,7 @@ describe("generateSingleCallNavigatorGuide", () => {
         })
       );
 
-      const result = await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
+      const result = await generateFinalGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
       
       // JEVがshouldRetry=falseを返したのでretryされない
       expect(searchAndGenerateStructuredContentWithSearchText).toHaveBeenCalledTimes(1);
@@ -821,7 +830,7 @@ describe("generateSingleCallNavigatorGuide", () => {
         )
         .mockResolvedValueOnce(mockResult(CONSISTENT_RAW));
 
-      const result = await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
+      const result = await generateFinalGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
       
       // 1回目でJEVがretryと判定、2回目で成功
       expect(searchAndGenerateStructuredContentWithSearchText).toHaveBeenCalledTimes(2);
@@ -850,7 +859,7 @@ describe("generateSingleCallNavigatorGuide", () => {
           })
         );
 
-      const result = await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
+      const result = await generateFinalGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
       
       // JEVエラー時はルールベースへフォールバック、unavailableなのでretryされる
       // 両方unavailableなので1回目を維持
@@ -891,13 +900,13 @@ describe("retrySearchTimeoutMs", () => {
   });
 });
 
-describe("getSharedSingleCallNavigatorGuide", () => {
+describe("getSharedSingleCallNavigatorRun", () => {
   test("同じキーで短時間内に呼ばれた場合、成功したfinalはgeneratorを1回しか実行しない(2重課金防止)", async () => {
     const generator = vi.fn().mockResolvedValue(SHARED_GUIDE_OK);
     const key = buildSharedGuideCacheKey("st_nishiya", "st_shibuya", "成功再利用");
 
-    await getSharedSingleCallNavigatorGuide(key, generator);
-    await getSharedSingleCallNavigatorGuide(key, generator);
+    await shareFinalGuide(key, generator);
+    await shareFinalGuide(key, generator);
 
     expect(generator).toHaveBeenCalledTimes(1);
   });
@@ -906,8 +915,8 @@ describe("getSharedSingleCallNavigatorGuide", () => {
     const generator = vi.fn().mockResolvedValue(null);
     const key = buildSharedGuideCacheKey("st_nishiya", "st_shibuya", "失敗は再利用しない");
 
-    await getSharedSingleCallNavigatorGuide(key, generator);
-    await getSharedSingleCallNavigatorGuide(key, generator);
+    await shareFinalGuide(key, generator);
+    await shareFinalGuide(key, generator);
 
     expect(generator).toHaveBeenCalledTimes(2);
   });
@@ -939,8 +948,8 @@ describe("getSharedSingleCallNavigatorGuide", () => {
     const keyA = buildSharedGuideCacheKey("st_nishiya", "st_shibuya", "別のキー用ヒントA");
     const keyB = buildSharedGuideCacheKey("st_nishiya", "st_yokohama", "別のキー用ヒントB");
 
-    await getSharedSingleCallNavigatorGuide(keyA, generator);
-    await getSharedSingleCallNavigatorGuide(keyB, generator);
+    await shareFinalGuide(keyA, generator);
+    await shareFinalGuide(keyB, generator);
 
     expect(generator).toHaveBeenCalledTimes(2);
   });
@@ -967,7 +976,7 @@ describe("peekSharedSingleCallNavigatorRun", () => {
 
   test("決着したnullのあとpeekはnullを返す(失敗runを号車に使わない)", async () => {
     const key = buildSharedGuideCacheKey("st_nishiya", "st_shibuya", "peek-after-null");
-    await getSharedSingleCallNavigatorGuide(key, () => Promise.resolve(null));
+    await shareFinalGuide(key, () => Promise.resolve(null));
     expect(peekSharedSingleCallNavigatorRun(key)).toBeNull();
   });
 });

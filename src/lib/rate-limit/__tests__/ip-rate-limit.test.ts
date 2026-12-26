@@ -89,15 +89,20 @@ describe("checkFixedWindowLimit", () => {
     });
   });
 
-  test("掃除(cleanup)がエラーを投げても本体の判定結果に影響しない", async () => {
+  test("掃除(cleanup)がエラーを投げても、記録だけして本体の判定結果に影響しない", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(Math, "random").mockReturnValue(0); // 常に掃除を発火させる
     executeMock
       .mockResolvedValueOnce({ rows: [{ count: 1 }] }) // メインのINSERT
       .mockRejectedValueOnce(new Error("cleanup failed")); // DELETE(掃除)
 
     expect(await checkFixedWindowLimit("test:1.2.3.4", 10, 60)).toEqual({ kind: "allowed" });
-    // 掃除のcatchが解決するまでマイクロタスクを待つ(未処理例外が漏れないことの確認)。
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await vi.waitFor(() =>
+      expect(consoleError).toHaveBeenCalledWith(
+        expect.stringContaining("掃除(cleanup)失敗(無視)"),
+        expect.objectContaining({ message: "cleanup failed" })
+      )
+    );
   });
 });
 

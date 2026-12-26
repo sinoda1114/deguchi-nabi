@@ -238,31 +238,6 @@ describe("GeminiAiSdkClient", () => {
       expect(timeoutSpy.mock.calls.map(([timeout]) => timeout)).toEqual([90_000, 15_000]);
     });
 
-    test("searchTimeoutMsを省略すると検索フェーズはデフォルトの55秒のまま", async () => {
-      const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
-      generateTextMock.mockResolvedValue({
-        text: "検索結果テキスト",
-        providerMetadata: {
-          google: { groundingMetadata: { webSearchQueries: ["q1"] } },
-        },
-      });
-      generateObjectMock.mockResolvedValue({ object: {} });
-
-      const { searchAndGenerateStructuredContent } = await import("../GeminiAiSdkClient");
-      await searchAndGenerateStructuredContent(
-        "key",
-        "search prompt",
-        "extract",
-        { type: "object" },
-        "test-caller",
-        "gemini-3.8-flash",
-        "gemini-3.1-flash-lite",
-        BUDGET
-      );
-
-      expect(timeoutSpy.mock.calls.map(([timeout]) => timeout)).toEqual([55_000, 15_000]);
-    });
-
     test("検索と抽出の SDK 呼び出しにそれぞれの maxOutputTokens を渡す", async () => {
       generateTextMock.mockResolvedValue({
         text: "検索結果テキスト",

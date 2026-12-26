@@ -1,5 +1,5 @@
 import type { ConfidenceLevel } from "@/lib/domain/confidence";
-import type { Coordinates, Station } from "@/lib/domain/station";
+import { MAX_CAR_NUMBER, type Coordinates, type Station } from "@/lib/domain/station";
 import { hasRepetitionArtifact } from "@/lib/domain/text-quality";
 import type { FacilityPair, FacilityRecommendation } from "@/lib/domain/facility-recommendation";
 import {
@@ -61,15 +61,6 @@ const MAX_DURATION_MINUTES = 600;
 const MAX_PLATFORM_LABEL_LENGTH = 20;
 const MAX_FACILITY_NAME_LENGTH = 100;
 const MAX_REASON_LENGTH = 300;
-// ai-generation.ts(generateBoardingPosition)のMAX_CAR_NUMBERと同じ値
-// (/ai-review指摘: 号車の妥当性検証が抜けており、モデルが実在しない号車番号を
-// 返してもそのまま採用してしまっていた)。
-const MAX_CAR_NUMBER = 16;
-
-// destination-exit-search-pipeline.ts・ai-route-generation.tsと同じ理由・値。
-// 検索を伴うAI生成は実行ごとの揺れ・一時的なエラーで結果がnullになりうるため、
-// nullの場合のみ丸ごと1回だけ再試行する(合計最大2試行)。
-const MAX_ATTEMPTS = 2;
 
 function stationLabelForPrompt(station: Station): string {
   const normalized = station.stationName.normalize("NFKC").trim();
@@ -934,31 +925,6 @@ export function generateSingleCallNavigatorRun(
 }
 
 /**
- * 出発駅・目的地から、経路(利用路線・乗換回数・所要時間)+改札+出口+乗車位置を
- * 単一のGemini Search Grounding呼び出し(検索1回+抽出1回)でまとめて生成する
- * (公開API・後方互換)。
- * 
- * 二段階生成のfinal（再試行後の最終結果）を返す。既存の呼び出し元・テストは
- * そのまま動作する。新規の呼び出し元でfirst/final を使い分ける場合は
- * generateSingleCallNavigatorRun() を直接使用する。
- */
-export async function generateSingleCallNavigatorGuide(
-  apiKey: string,
-  originStation: Station,
-  destinationStation: Station,
-  destinationHint: string | null,
-  destinationPlaceCoordinates: Coordinates | null = null
-): Promise<SingleCallNavigatorGuide | null> {
-  return generateSingleCallNavigatorRun(
-    apiKey,
-    originStation,
-    destinationStation,
-    destinationHint,
-    destinationPlaceCoordinates
-  ).final;
-}
-
-/**
  * RouteProviderPort.findRailRoutes(経路: 利用路線・乗換回数・所要時間)と
  * StationProviderPort.getUnifiedArrivalGuide(改札・出口・乗車位置)は
  * 別々のPortインターフェースだが、単一呼び出し方式ではどちらも同じ1回の生成
@@ -1082,20 +1048,4 @@ export function getSharedSingleCallNavigatorRun(
   );
 
   return run;
-}
-
-/**
- * 後方互換: 既存の呼び出し元向け。finalを返す。
- */
-export function getSharedSingleCallNavigatorGuide(
-  cacheKey: string,
-  generator: () => Promise<SingleCallNavigatorGuide | null>
-): Promise<SingleCallNavigatorGuide | null> {
-  return getSharedSingleCallNavigatorRun(cacheKey, () => {
-    const promise = generator();
-    return {
-      first: promise,
-      final: promise,
-    };
-  }).final;
 }

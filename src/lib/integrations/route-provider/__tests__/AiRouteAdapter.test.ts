@@ -3,7 +3,6 @@ import type { Station } from "@/lib/domain/station";
 import type { SingleCallNavigatorGuide } from "@/lib/integrations/ai/single-call-navigator";
 import { UECHABE_DOGENZAKA } from "@/lib/eval/exit-quality-gate";
 
-const generateSingleCallNavigatorGuide = vi.fn();
 const generateSingleCallNavigatorRun = vi.fn();
 vi.mock("@/lib/integrations/ai/single-call-navigator", async () => {
   const actual = await vi.importActual<
@@ -11,8 +10,6 @@ vi.mock("@/lib/integrations/ai/single-call-navigator", async () => {
   >("@/lib/integrations/ai/single-call-navigator");
   return {
     ...actual,
-    generateSingleCallNavigatorGuide: (...args: unknown[]) =>
-      generateSingleCallNavigatorGuide(...args),
     generateSingleCallNavigatorRun: (...args: unknown[]) =>
       generateSingleCallNavigatorRun(...args),
   };
@@ -64,7 +61,6 @@ function fakeStationProvider(stations: Record<string, Station | null>) {
 
 describe("AiRouteAdapter.findRailRoutes", () => {
   beforeEach(() => {
-    generateSingleCallNavigatorGuide.mockReset();
   });
 
   afterEach(() => {

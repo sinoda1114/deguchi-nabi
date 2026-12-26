@@ -104,70 +104,6 @@ describe("JsonKvStore", () => {
     expect(got?.value).toEqual({ v: 2 });
   });
 
-  test("deleteByKeyPrefix は前方一致を削除し件数を返す。他 prefix/他 collection は消さない", async () => {
-    const store = new JsonKvStore();
-    await store.set("gate", "st_1:north", "a", { ttlDays: null });
-    await store.set("gate", "st_1:south", "b", { ttlDays: null });
-    await store.set("gate", "st_2:north", "c", { ttlDays: null });
-    await store.set("exit", "st_1:north", "d", { ttlDays: null });
-
-    const deleted = await store.deleteByKeyPrefix("gate", "st_1:");
-
-    expect(deleted).toBe(2);
-    expect(await store.get("gate", "st_1:north")).toBeNull();
-    expect(await store.get("gate", "st_1:south")).toBeNull();
-    // 他 prefix
-    expect(await store.get("gate", "st_2:north")).not.toBeNull();
-    // 他 collection
-    expect(await store.get("exit", "st_1:north")).not.toBeNull();
-  });
-
-  test("deleteByKeyPrefix は一致0件のとき 0 を返す", async () => {
-    const store = new JsonKvStore();
-    await store.set("gate", "st_1", "a", { ttlDays: null });
-
-    expect(await store.deleteByKeyPrefix("gate", "no-match")).toBe(0);
-  });
-
-  test("countByKeyPrefix は前方一致の件数を返す", async () => {
-    const store = new JsonKvStore();
-    await store.set("gate", "st_1:north", "a", { ttlDays: null });
-    await store.set("gate", "st_1:south", "b", { ttlDays: null });
-    await store.set("gate", "st_2:north", "c", { ttlDays: null });
-
-    expect(await store.countByKeyPrefix("gate", "st_1:")).toBe(2);
-    expect(await store.countByKeyPrefix("gate", "st_")).toBe(3);
-    expect(await store.countByKeyPrefix("gate", "none")).toBe(0);
-  });
-
-  test("deleteOldestByKeyPrefix は createdAt 最古の1件だけ削除する", async () => {
-    const store = new JsonKvStore();
-    vi.useFakeTimers();
-
-    vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
-    await store.set("gate", "st_1:a", "oldest", { ttlDays: null });
-    vi.setSystemTime(new Date("2026-01-02T00:00:00.000Z"));
-    await store.set("gate", "st_1:b", "mid", { ttlDays: null });
-    vi.setSystemTime(new Date("2026-01-03T00:00:00.000Z"));
-    await store.set("gate", "st_1:c", "newest", { ttlDays: null });
-    // 別 prefix(消えてはいけない)
-    await store.set("gate", "st_2:a", "other", { ttlDays: null });
-
-    await store.deleteOldestByKeyPrefix("gate", "st_1:");
-
-    expect(await store.get("gate", "st_1:a")).toBeNull();
-    expect(await store.get("gate", "st_1:b")).not.toBeNull();
-    expect(await store.get("gate", "st_1:c")).not.toBeNull();
-    expect(await store.get("gate", "st_2:a")).not.toBeNull();
-    expect(await store.countByKeyPrefix("gate", "st_1:")).toBe(2);
-  });
-
-  test("deleteOldestByKeyPrefix は一致0件でも例外を投げない", async () => {
-    const store = new JsonKvStore();
-
-    await expect(store.deleteOldestByKeyPrefix("gate", "none")).resolves.toBeUndefined();
-  });
-
   describe("I/O障害時の握りつぶし(キャッシュは最適化にすぎず、障害が本体機能を巻き込んではならない。/ai-review指摘、High)", () => {
     test("readCollectionが例外を投げても get は null を返す", async () => {
       const { readCollection } = await import("@/lib/store/json-file-store");
@@ -177,16 +113,6 @@ describe("JsonKvStore", () => {
       const store = new JsonKvStore();
 
       await expect(store.get("gate", "st_1")).resolves.toBeNull();
-    });
-
-    test("readCollectionが例外を投げても countByKeyPrefix は 0 を返す", async () => {
-      const { readCollection } = await import("@/lib/store/json-file-store");
-      vi.mocked(readCollection).mockImplementationOnce(() => {
-        throw new Error("読み取り専用ファイルシステム");
-      });
-      const store = new JsonKvStore();
-
-      await expect(store.countByKeyPrefix("gate", "st_1")).resolves.toBe(0);
     });
 
     test("writeCollectionが例外を投げても set は例外を投げない(書き込み失敗しても生成結果は使える)", async () => {
@@ -201,32 +127,9 @@ describe("JsonKvStore", () => {
       ).resolves.toBeUndefined();
     });
 
-    test("writeCollectionが例外を投げても deleteByKeyPrefix は例外を投げず0を返す", async () => {
-      const store = new JsonKvStore();
-      await store.set("gate", "st_1", "value", { ttlDays: null });
-      const { writeCollection } = await import("@/lib/store/json-file-store");
-      vi.mocked(writeCollection).mockImplementationOnce(() => {
-        throw new Error("読み取り専用ファイルシステム");
-      });
-
-      await expect(store.deleteByKeyPrefix("gate", "st_1")).resolves.toBe(0);
-    });
-
-    test("writeCollectionが例外を投げても deleteOldestByKeyPrefix は例外を投げない", async () => {
-      const store = new JsonKvStore();
-      await store.set("gate", "st_1", "value", { ttlDays: null });
-      const { writeCollection } = await import("@/lib/store/json-file-store");
-      vi.mocked(writeCollection).mockImplementationOnce(() => {
-        throw new Error("読み取り専用ファイルシステム");
-      });
-
-      await expect(store.deleteOldestByKeyPrefix("gate", "st_1")).resolves.toBeUndefined();
-    });
-
     test("JSON.stringifyできない値(循環参照)を渡してもsetは例外を投げない", async () => {
       const store = new JsonKvStore();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const circular: any = {};
+      const circular: Record<string, unknown> = {};
       circular.self = circular;
 
       await expect(

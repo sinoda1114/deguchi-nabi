@@ -2,8 +2,6 @@ import { describe, expect, test } from "vitest";
 import type { Station } from "@/lib/domain/station";
 import {
   isSameStationRailRoute,
-  ON_STATION_RAIL_LINE_LABEL,
-  SAME_STATION_MAX_DISTANCE_METERS,
 } from "../same-station-route";
 
 describe("isSameStationRailRoute", () => {
@@ -70,10 +68,6 @@ describe("isSameStationRailRoute", () => {
       longitude: 130.4183,
     };
     expect(isSameStationRailRoute(a.stationId, b.stationId, a, b)).toBe(true);
-  });
-
-  test("ON_STATION_RAIL_LINE_LABEL は非空", () => {
-    expect(ON_STATION_RAIL_LINE_LABEL.length).toBeGreaterThan(0);
   });
 
   test("正規化名が違う隣接駅は近くても false", () => {

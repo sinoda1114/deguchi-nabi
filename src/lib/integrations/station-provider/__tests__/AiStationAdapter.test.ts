@@ -52,12 +52,9 @@ vi.mock("../arrival-guide-ai-generation", () => ({
   generateArrivalNarrativeSteps: (...args: unknown[]) => generateArrivalNarrativeSteps(...args),
 }));
 
-const generateSingleCallNavigatorGuide = vi.fn();
 const generateSingleCallNavigatorRun = vi.fn();
 const peekSharedSingleCallNavigatorRun = vi.fn();
 vi.mock("@/lib/integrations/ai/single-call-navigator", () => ({
-  generateSingleCallNavigatorGuide: (...args: unknown[]) =>
-    generateSingleCallNavigatorGuide(...args),
   generateSingleCallNavigatorRun: (...args: unknown[]) =>
     generateSingleCallNavigatorRun(...args),
   peekSharedSingleCallNavigatorRun: (...args: unknown[]) =>
@@ -65,8 +62,6 @@ vi.mock("@/lib/integrations/ai/single-call-navigator", () => ({
   buildSharedGuideCacheKey: (a: string, b: string, c: string | null) => `${a}::${b}::${c ?? ""}`,
   // テストではキャッシュ挙動自体を検証しないため、generatorを素通しするだけの
   // 単純な実装に差し替える(モジュール単位のキャッシュがテスト間で汚染しないようにする)。
-  getSharedSingleCallNavigatorGuide: (_key: string, generator: () => Promise<unknown>) =>
-    generator(),
   getSharedSingleCallNavigatorRun: (_key: string, generator: () => { first: Promise<unknown>; final: Promise<unknown> }) => 
     generator(),
 }));
@@ -618,7 +613,6 @@ describe("AiStationAdapter.getArrivalGuideNarrativeSteps", () => {
 
 describe("AiStationAdapter.getUnifiedArrivalGuide", () => {
   beforeEach(() => {
-    generateSingleCallNavigatorGuide.mockReset();
     generateSingleCallNavigatorRun.mockReset();
     peekSharedSingleCallNavigatorRun.mockReset();
     peekSharedSingleCallNavigatorRun.mockReturnValue(null);

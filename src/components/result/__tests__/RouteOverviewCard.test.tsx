@@ -122,22 +122,4 @@ describe("RouteOverviewCard", () => {
     expect(html).toContain("乗車約10分");
     expect(html).toContain("到着駅からの徒歩目安約3分");
   });
-
-  test("walkingLineNodeがnullの場合、合計目安は表示しない(乗車時間のみ)", () => {
-    const html = renderToStaticMarkup(
-      <RouteOverviewCard
-        mode="easy"
-        routeId="route_1"
-        originName="出発駅"
-        destinationName="到着駅"
-        originStationId="origin"
-        destinationStationId="destination"
-        canSave={false}
-        estimatedDurationMinutes={10}
-        walkingLineNode={null}
-        overviewContentNode={<span>テスト概要</span>}
-      />
-    );
-    expect(html).not.toContain("目的地到着まで");
-  });
 });
