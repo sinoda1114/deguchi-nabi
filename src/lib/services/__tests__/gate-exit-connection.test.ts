@@ -20,6 +20,7 @@ const NORTH_SHOP = { lat: 35.47, lng: 139.6222 };
 
 interface Answers {
   exit?: { name: string; pairedName?: string };
+  gate?: { name: string };
   mapExits?: { name: string; lat: number; lng: number }[];
 }
 
@@ -45,6 +46,9 @@ async function search(caseId: string, answers: Answers) {
         data: { ...answers.exit, confidence: "high" },
         searchText: `${answers.exit.name}。${answers.exit.pairedName ?? ""}`,
       };
+    }
+    if (prompt.includes("公式の改札名") && answers.gate) {
+      return { data: { ...answers.gate, confidence: "high" }, searchText: answers.gate.name };
     }
     return null;
   });
@@ -102,6 +106,7 @@ describe("改札と出口のつながり", () => {
   test("別の改札につながると分かっている出口は案内しない", async () => {
     const found = await search("mismatch", {
       exit: { name: "きた西口", pairedName: "中央北改札" },
+      gate: { name: "南改札" },
     });
     expect(found.gate).toBe("中央南改札");
     expect(found.exit).toBeUndefined();

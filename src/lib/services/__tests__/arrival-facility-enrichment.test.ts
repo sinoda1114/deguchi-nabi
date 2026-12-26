@@ -73,6 +73,7 @@ describe("enrichPartialFacilityPair", () => {
       gate: null,
       exit: null,
       paired: false,
+      pairedGateName: null,
     });
 
     const result = await enrichPartialFacilityPair(BASE_INPUT, {
@@ -116,6 +117,7 @@ describe("enrichPartialFacilityPair", () => {
         provenance: "ai_inferred",
       },
       paired: true,
+      pairedGateName: "矢場改札",
     });
 
     const partial = {
