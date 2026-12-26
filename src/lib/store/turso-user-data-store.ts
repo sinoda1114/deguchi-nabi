@@ -1,7 +1,28 @@
-import type { Row } from "@libsql/client/web";
+import type { Client, InArgs, Row } from "@libsql/client/web";
 import { getTursoClient } from "./turso-client";
 import type { SessionRecord, StoredUser, UserDataStore } from "./user-data-store";
+import { UserDataUnavailableError } from "./user-data-unavailable";
 import { recordIdOf, type UserRecordCollection, type UserRecords } from "./user-records";
+
+const TIMEOUT_MS = 5_000;
+
+async function query<T>(run: (client: Client) => Promise<T>): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${TIMEOUT_MS}ms 以内に応答がありません`)), TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([run(getTursoClient()), timeout]);
+  } catch (error) {
+    throw new UserDataUnavailableError(error);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function execute(sql: string, args: InArgs) {
+  return query((client) => client.execute(sql, args));
+}
 
 function toStoredUser(row: Row): StoredUser {
   return {
@@ -21,7 +42,7 @@ function toStoredUser(row: Row): StoredUser {
 /** 本番用。表の定義は turso-schema.sql にある。 */
 export class TursoUserDataStore implements UserDataStore {
   async insertUser(user: StoredUser): Promise<boolean> {
-    const rs = await getTursoClient().execute(
+    const rs = await execute(
       `INSERT INTO users (user_id, email, password_hash, password_salt, display_name,
          home_station_id, plan, locale, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -43,31 +64,31 @@ export class TursoUserDataStore implements UserDataStore {
   }
 
   async findUserByEmail(email: string): Promise<StoredUser | null> {
-    const rs = await getTursoClient().execute(`SELECT * FROM users WHERE email = ?`, [email]);
+    const rs = await execute(`SELECT * FROM users WHERE email = ?`, [email]);
     return rs.rows[0] ? toStoredUser(rs.rows[0]) : null;
   }
 
   async findUserById(userId: string): Promise<StoredUser | null> {
-    const rs = await getTursoClient().execute(`SELECT * FROM users WHERE user_id = ?`, [userId]);
+    const rs = await execute(`SELECT * FROM users WHERE user_id = ?`, [userId]);
     return rs.rows[0] ? toStoredUser(rs.rows[0]) : null;
   }
 
   async updateHomeStation(userId: string, stationId: string, updatedAt: string): Promise<void> {
-    await getTursoClient().execute(
+    await execute(
       `UPDATE users SET home_station_id = ?, updated_at = ? WHERE user_id = ?`,
       [stationId, updatedAt, userId]
     );
   }
 
   async insertSession(session: SessionRecord): Promise<void> {
-    await getTursoClient().execute(
+    await execute(
       `INSERT INTO sessions (session_id, user_id, expires_at) VALUES (?, ?, ?)`,
       [session.sessionId, session.userId, session.expiresAt]
     );
   }
 
   async findSession(sessionId: string): Promise<SessionRecord | null> {
-    const rs = await getTursoClient().execute(
+    const rs = await execute(
       `SELECT session_id, user_id, expires_at FROM sessions WHERE session_id = ?`,
       [sessionId]
     );
@@ -81,7 +102,7 @@ export class TursoUserDataStore implements UserDataStore {
   }
 
   async deleteSession(sessionId: string): Promise<void> {
-    await getTursoClient().execute(`DELETE FROM sessions WHERE session_id = ?`, [sessionId]);
+    await execute(`DELETE FROM sessions WHERE session_id = ?`, [sessionId]);
   }
 
   async listRecords<C extends UserRecordCollection>(
@@ -90,11 +111,11 @@ export class TursoUserDataStore implements UserDataStore {
   ): Promise<UserRecords[C][]> {
     const rs =
       userId === undefined
-        ? await getTursoClient().execute(
+        ? await execute(
             `SELECT value_json FROM user_records WHERE collection = ? ORDER BY created_at, rowid`,
             [collection]
           )
-        : await getTursoClient().execute(
+        : await execute(
             `SELECT value_json FROM user_records
              WHERE collection = ? AND user_id = ? ORDER BY created_at, rowid`,
             [collection, userId]
@@ -119,24 +140,26 @@ export class TursoUserDataStore implements UserDataStore {
       ],
     };
     if (!options) {
-      await getTursoClient().execute(insert);
+      await query((client) => client.execute(insert));
       return;
     }
-    await getTursoClient().batch(
-      [
-        insert,
-        {
-          sql: `DELETE FROM user_records
-                WHERE collection = ? AND user_id = ? AND record_id NOT IN (
-                  SELECT record_id FROM user_records
-                  WHERE collection = ? AND user_id = ?
-                  ORDER BY created_at DESC, rowid DESC
-                  LIMIT ?
-                )`,
-          args: [collection, record.userId, collection, record.userId, options.keepLatest],
-        },
-      ],
-      "write"
+    await query((client) =>
+      client.batch(
+        [
+          insert,
+          {
+            sql: `DELETE FROM user_records
+                  WHERE collection = ? AND user_id = ? AND record_id NOT IN (
+                    SELECT record_id FROM user_records
+                    WHERE collection = ? AND user_id = ?
+                    ORDER BY created_at DESC, rowid DESC
+                    LIMIT ?
+                  )`,
+            args: [collection, record.userId, collection, record.userId, options.keepLatest],
+          },
+        ],
+        "write"
+      )
     );
   }
 
@@ -144,7 +167,7 @@ export class TursoUserDataStore implements UserDataStore {
     collection: C,
     record: UserRecords[C]
   ): Promise<void> {
-    await getTursoClient().execute(
+    await execute(
       `UPDATE user_records SET value_json = ? WHERE collection = ? AND user_id = ? AND record_id = ?`,
       [JSON.stringify(record), collection, record.userId, recordIdOf(collection, record)]
     );
@@ -155,7 +178,7 @@ export class TursoUserDataStore implements UserDataStore {
     userId: string,
     recordId: string
   ): Promise<void> {
-    await getTursoClient().execute(
+    await execute(
       `DELETE FROM user_records WHERE collection = ? AND user_id = ? AND record_id = ?`,
       [collection, userId, recordId]
     );

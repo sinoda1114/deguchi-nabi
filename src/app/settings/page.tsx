@@ -1,13 +1,16 @@
 import { redirect } from "next/navigation";
-import { getSessionUser } from "@/lib/auth/session";
+import { getMember } from "@/lib/auth/member";
 import { stationProvider } from "@/lib/integrations";
 import { AppHeader } from "@/components/layout/AppHeader";
+import { MemberUnavailableScreen } from "@/components/layout/MemberUnavailableScreen";
 import { HomeStationForm } from "@/components/settings/HomeStationForm";
 import { LogoutButton } from "@/components/auth/LogoutButton";
 
 export default async function SettingsPage() {
-  const user = await getSessionUser();
-  if (!user) redirect("/login");
+  const member = await getMember();
+  if (member.kind === "unavailable") return <MemberUnavailableScreen />;
+  if (member.kind === "signed_out") redirect("/login");
+  const { user } = member;
 
   const homeStation = user.homeStationId
     ? await stationProvider.getStation(user.homeStationId)

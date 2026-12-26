@@ -3,6 +3,7 @@ import { isDeployedOnVercel } from "@/lib/runtime/deployment";
 import { JsonUserDataStore } from "./json-user-data-store";
 import { hasTursoEnv } from "./kv-cache-store";
 import { TursoUserDataStore } from "./turso-user-data-store";
+import { UserDataUnavailableError } from "./user-data-unavailable";
 import type { UserRecordCollection, UserRecords } from "./user-records";
 
 export interface StoredUser extends User {
@@ -18,7 +19,7 @@ export interface SessionRecord {
 
 /**
  * 会員データの保存先。KvCacheStore と違い、読み書きの失敗は握りつぶさず例外にする
- * (保存できていないのに成功と表示しないため)。
+ * (保存できていないのに成功と表示しないため)。Turso の失敗は UserDataUnavailableError になる。
  */
 export interface UserDataStore {
   /** メールアドレスが登録済みなら何も書かずに false を返す。 */
@@ -53,7 +54,7 @@ export interface UserDataStore {
 export function getUserDataStore(): UserDataStore {
   if (hasTursoEnv()) return new TursoUserDataStore();
   if (isDeployedOnVercel()) {
-    throw new Error("TURSO_DATABASE_URL / TURSO_AUTH_TOKEN が未設定のため会員データを扱えません");
+    throw new UserDataUnavailableError("TURSO_DATABASE_URL / TURSO_AUTH_TOKEN が未設定");
   }
   return new JsonUserDataStore();
 }

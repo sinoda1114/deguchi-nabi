@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { headers } from "next/headers";
-import { getSessionUser } from "@/lib/auth/session";
+import { getMember, type Member } from "@/lib/auth/member";
+import { HOME_STATION_UNAVAILABLE_MESSAGE } from "@/lib/store/user-data-unavailable";
 import { routeProvider } from "@/lib/integrations";
 import { unavailableModeReason } from "@/lib/services/route-search";
 import { parseRouteSearchQuery, routeSearchQueryToParams } from "@/lib/services/route-search-query";
@@ -55,36 +56,40 @@ interface ResultPageProps {
  */
 export default async function RouteResultPage({ searchParams }: ResultPageProps) {
   const params = await searchParams;
-  const user = await getSessionUser();
+  const member = await getMember();
 
   const parsed = parseRouteSearchQuery(params);
   if (!parsed.ok) {
     // URL自体が不正なため、同じURLに再アクセスしても結果は変わらない(再試行不可能)。
     // 外部への問い合わせを伴わず同期的に完結するため、Suspense化せずページ全体の
     // エラー画面をそのまま返してよい。
-    return <ErrorScreen user={user} message={parsed.error} />;
+    return <ErrorScreen member={member} message={parsed.error} />;
   }
   const { origin, destination, mode } = parsed.query;
 
   const unavailableReason = unavailableModeReason(mode, routeProvider);
-  if (unavailableReason) return <ErrorScreen user={user} message={unavailableReason} />;
+  if (unavailableReason) return <ErrorScreen member={member} message={unavailableReason} />;
+
+  if (member.kind === "unavailable" && origin.type === "home_station") {
+    return <ErrorScreen member={member} message={HOME_STATION_UNAVAILABLE_MESSAGE} />;
+  }
 
   // 未認証かつGemini課金が発生しうるRSC(RouteResultBody)へ進む前に、
   // Turnstile を通った証拠(結果パス)→ IPベースのレートリミットの順で判定する。
   // Suspense配下ではなくここで判定することで、拒否時はAI呼び出しへ進まない。
   const access = await checkResultAccess(params.pass, parsed.query);
   if (access === "unavailable") {
-    return <ErrorScreen user={user} message={SEARCH_UNAVAILABLE_MESSAGE} />;
+    return <ErrorScreen member={member} message={SEARCH_UNAVAILABLE_MESSAGE} />;
   }
   if (access === "challenge") {
     const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
     if (!siteKey) {
       console.error("[result-page] NEXT_PUBLIC_TURNSTILE_SITE_KEY 未設定のため拒否(fail-closed)");
-      return <ErrorScreen user={user} message={SEARCH_UNAVAILABLE_MESSAGE} />;
+      return <ErrorScreen member={member} message={SEARCH_UNAVAILABLE_MESSAGE} />;
     }
     return (
       <div className="flex flex-1 flex-col">
-        <AppHeader user={user} />
+        <AppHeader user={member.user} memberUnavailable={member.kind === "unavailable"} />
         <TurnstileGate
           siteKey={siteKey}
           searchQuery={routeSearchQueryToParams(parsed.query).toString()}
@@ -98,7 +103,7 @@ export default async function RouteResultPage({ searchParams }: ResultPageProps)
   if (rateLimitResult.kind !== "allowed") {
     return (
       <ErrorScreen
-        user={user}
+        member={member}
         message={
           rateLimitResult.kind === "limited" ? RATE_LIMITED_MESSAGE : SEARCH_UNAVAILABLE_MESSAGE
         }
@@ -108,23 +113,23 @@ export default async function RouteResultPage({ searchParams }: ResultPageProps)
 
   return (
     <div className="flex flex-1 flex-col">
-      <AppHeader user={user} />
+      <AppHeader user={member.user} memberUnavailable={member.kind === "unavailable"} />
       <Suspense fallback={<RouteResultBodySkeleton mode={mode} />}>
-        <RouteResultBody origin={origin} destination={destination} mode={mode} user={user} />
+        <RouteResultBody origin={origin} destination={destination} mode={mode} user={member.user} />
       </Suspense>
     </div>
   );
 }
 
 interface ErrorScreenProps {
-  user: Awaited<ReturnType<typeof getSessionUser>>;
+  member: Member<null>;
   message: string;
 }
 
-function ErrorScreen({ user, message }: ErrorScreenProps) {
+function ErrorScreen({ member, message }: ErrorScreenProps) {
   return (
     <div className="flex flex-1 flex-col">
-      <AppHeader user={user} />
+      <AppHeader user={member.user} memberUnavailable={member.kind === "unavailable"} />
       <ResultErrorMessage message={message} />
     </div>
   );

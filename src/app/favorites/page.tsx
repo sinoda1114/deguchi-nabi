@@ -1,15 +1,17 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getSessionUser } from "@/lib/auth/session";
+import { loadMember } from "@/lib/auth/member";
 import { listFavorites } from "@/lib/store/favorite-repository";
 import { AppHeader } from "@/components/layout/AppHeader";
+import { MemberUnavailableScreen } from "@/components/layout/MemberUnavailableScreen";
 import { RemoveButton } from "@/components/favorites/RemoveButton";
 
 export default async function FavoritesPage() {
-  const user = await getSessionUser();
-  if (!user) redirect("/login");
+  const member = await loadMember((user) => listFavorites(user.userId));
+  if (member.kind === "unavailable") return <MemberUnavailableScreen />;
+  if (member.kind === "signed_out") redirect("/login");
 
-  const favorites = await listFavorites(user.userId);
+  const { user, data: favorites } = member;
 
   return (
     <div className="flex flex-1 flex-col">

@@ -1,11 +1,14 @@
 import { redirect } from "next/navigation";
-import { getSessionUser } from "@/lib/auth/session";
+import { getMember } from "@/lib/auth/member";
 import { AppHeader } from "@/components/layout/AppHeader";
+import { MemberUnavailableScreen } from "@/components/layout/MemberUnavailableScreen";
 import { HomeStationForm } from "@/components/settings/HomeStationForm";
 
 export default async function OnboardingPage() {
-  const user = await getSessionUser();
-  if (!user) redirect("/login");
+  const member = await getMember();
+  if (member.kind === "unavailable") return <MemberUnavailableScreen />;
+  if (member.kind === "signed_out") redirect("/login");
+  const { user } = member;
 
   return (
     <div className="flex flex-1 flex-col">

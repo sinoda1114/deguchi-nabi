@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth/session";
+import { getMember } from "@/lib/auth/member";
+import { HOME_STATION_UNAVAILABLE_MESSAGE } from "@/lib/store/user-data-unavailable";
 import { addHistoryEntry } from "@/lib/store/history-repository";
 import { routeProvider } from "@/lib/integrations";
 import { unavailableModeReason } from "@/lib/services/route-search";
@@ -95,7 +96,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: SEARCH_UNAVAILABLE_MESSAGE }, { status: 503 });
   }
 
-  const sessionUser = await getSessionUser();
+  const member = await getMember();
+  if (member.kind === "unavailable" && origin.type === "home_station") {
+    return NextResponse.json({ error: HOME_STATION_UNAVAILABLE_MESSAGE }, { status: 503 });
+  }
+  const sessionUser = member.user;
 
   const result = await resolveAndSearchRoute(
     { origin, destination, mode, accessibility: body?.accessibility },

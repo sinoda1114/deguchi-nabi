@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getSessionUser } from "@/lib/auth/session";
+import { loadMember } from "@/lib/auth/member";
 import { stationProvider } from "@/lib/integrations";
 import { listHistory } from "@/lib/store/history-repository";
 import { listFavorites } from "@/lib/store/favorite-repository";
@@ -9,15 +9,17 @@ import { AppHeader } from "@/components/layout/AppHeader";
 import { SearchForm } from "@/components/search/SearchForm";
 
 export default async function Home() {
-  const user = await getSessionUser();
-  const [homeStation, savedRoutes, favoriteDestinations, history] = user
-    ? await Promise.all([
-        user.homeStationId ? stationProvider.getStation(user.homeStationId) : null,
-        listFavorites(user.userId),
-        listFavoriteDestinations(user.userId),
-        listHistory(user.userId),
-      ])
-    : [null, [], [], []];
+  const member = await loadMember((user) =>
+    Promise.all([
+      user.homeStationId ? stationProvider.getStation(user.homeStationId) : null,
+      listFavorites(user.userId),
+      listFavoriteDestinations(user.userId),
+      listHistory(user.userId),
+    ])
+  );
+  const { user } = member;
+  const [homeStation, savedRoutes, favoriteDestinations, history] =
+    member.kind === "signed_in" ? member.data : [null, [], [], []];
 
   const favorites = savedRoutes.slice(0, 3);
   // よく使う行き先に既に登録済みの目的地は、最近の検索側で二重に見せない
@@ -28,7 +30,7 @@ export default async function Home() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <AppHeader user={user} />
+      <AppHeader user={user} memberUnavailable={member.kind === "unavailable"} />
       <main className="mx-auto w-full max-w-md flex-1 px-4 py-6">
         <p className="mb-5 text-sm leading-relaxed text-[var(--foreground-muted)]">
           号車、乗換導線、改札、出口までを一続きで案内します。
