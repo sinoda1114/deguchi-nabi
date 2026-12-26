@@ -1,12 +1,53 @@
-import type { RailRouteCandidate, RouteProviderPort } from "./RouteProviderPort";
-import type { Coordinates } from "@/lib/domain/station";
+import type {
+  RailRouteCandidate,
+  RailSegmentCandidate,
+  RouteProviderPort,
+} from "./RouteProviderPort";
+import type { Coordinates, Station } from "@/lib/domain/station";
 import type { StationProviderPort } from "@/lib/integrations/station-provider/StationProviderPort";
 import {
   buildSharedGuideCacheKey,
   generateSingleCallNavigatorRun,
   getSharedSingleCallNavigatorRun,
+  type SingleCallNavigatorGuide,
 } from "@/lib/integrations/ai/single-call-navigator";
 import { isSameStationRailRoute } from "./same-station-route";
+
+function buildSegments(
+  guide: SingleCallNavigatorGuide,
+  origin: Station,
+  destination: Station
+): RailSegmentCandidate[] {
+  const transfers = guide.transferStationNames ?? [];
+  if (transfers.length === 0) {
+    return [
+      {
+        fromStationId: origin.stationId,
+        toStationId: destination.stationId,
+        line: guide.lines.join("・"),
+        direction: destination.stationName,
+        platformId: guide.arrivalPlatformNumber ?? "",
+        estimatedMinutes: guide.estimatedMinutes,
+      },
+    ];
+  }
+
+  return guide.lines.map((line, i) => {
+    const isLast = i === transfers.length;
+    return {
+      ...(i === 0
+        ? { fromStationId: origin.stationId }
+        : { fromStationId: null, fromStationName: transfers[i - 1] }),
+      ...(isLast
+        ? { toStationId: destination.stationId }
+        : { toStationId: null, toStationName: transfers[i] }),
+      line,
+      direction: isLast ? destination.stationName : transfers[i],
+      platformId: isLast ? (guide.arrivalPlatformNumber ?? "") : "",
+      estimatedMinutes: null,
+    };
+  });
+}
 
 /**
  * 全駅間の経路をGeminiのGoogle Search Groundingで検索の裏付けを取って生成する
@@ -77,18 +118,7 @@ export class AiRouteAdapter implements RouteProviderPort {
         transferCount: onStation ? 0 : guide.transferCount,
         estimatedDurationMinutes: guide.estimatedMinutes,
         isAiGenerated: true,
-        segments: onStation
-          ? []
-          : [
-              {
-                fromStationId: originStation.stationId,
-                toStationId: destinationStation.stationId,
-                line: guide.lines.join("・"),
-                direction: destinationStation.stationName,
-                platformId: guide.arrivalPlatformNumber ?? "",
-                estimatedMinutes: guide.estimatedMinutes,
-              },
-            ],
+        segments: onStation ? [] : buildSegments(guide, originStation, destinationStation),
       },
     ];
   }

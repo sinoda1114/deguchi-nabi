@@ -1,8 +1,11 @@
 import type { Coordinates } from "@/lib/domain/station";
 
 export interface RailSegmentCandidate {
-  fromStationId: string;
-  toStationId: string;
+  /** 乗換駅は検索結果の駅名しか分からないので null になり、名前を fromStationName / toStationName に持つ。 */
+  fromStationId: string | null;
+  fromStationName?: string;
+  toStationId: string | null;
+  toStationName?: string;
   line: string;
   direction: string;
   /**
@@ -11,7 +14,18 @@ export interface RailSegmentCandidate {
    * isPlainArrivalPlatformLabelで判別する)。
    */
   platformId: string;
-  estimatedMinutes: number;
+  /** 区間ごとの所要時間が分からないときは null。 */
+  estimatedMinutes: number | null;
+}
+
+/**
+ * 乗換がある経路なのに乗換駅が分からず、1 区間にまとめられているか。
+ * この区間の号車は、どの駅から乗る列車のものか決められない。
+ */
+export function hasUnresolvedTransfers(
+  route: Pick<RailRouteCandidate, "segments" | "transferCount">
+): boolean {
+  return route.segments.length > 0 && route.transferCount > route.segments.length - 1;
 }
 
 export interface RailRouteCandidate {

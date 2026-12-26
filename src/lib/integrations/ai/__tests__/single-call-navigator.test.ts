@@ -804,6 +804,7 @@ describe("generateSingleCallNavigatorGuide", () => {
 const SHARED_GUIDE_OK: SingleCallNavigatorGuide = {
   lines: ["相鉄本線"],
   transferCount: 0,
+  transferStationNames: [],
   estimatedMinutes: 35,
   arrivalPlatformNumber: null,
   boarding: {
@@ -944,6 +945,7 @@ describe("isRouteConsistent", () => {
   ): SingleCallNavigatorGuide => ({
     lines,
     transferCount,
+    transferStationNames: [],
     estimatedMinutes: 35,
     arrivalPlatformNumber: platform,
     boarding: null,
@@ -1055,6 +1057,7 @@ describe("selectFinalGuide", () => {
   ): SingleCallNavigatorGuide => ({
     lines,
     transferCount,
+    transferStationNames: [],
     estimatedMinutes: 35,
     arrivalPlatformNumber: platform,
     boarding: null,
