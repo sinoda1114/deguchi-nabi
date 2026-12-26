@@ -16,6 +16,8 @@ describe("hasRepetitionArtifact", () => {
     "湘南新宿ライン",
     "つくばエクスプレス",
     "相鉄新横浜線・東急東横線",
+    "相鉄新横浜線・東急新横浜線直通",
+    "東京メトロ半蔵門線・東京メトロ銀座線",
   ])("正当な路線名 %s はfalseを返す(誤検知しない)", (lineName) => {
     expect(hasRepetitionArtifact(lineName)).toBe(false);
   });

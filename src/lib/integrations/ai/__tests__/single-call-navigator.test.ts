@@ -434,6 +434,22 @@ describe("generateSingleCallNavigatorGuide", () => {
     });
   });
 
+  test.each(["口", "出口", "改札", "改札口", "出入口"])(
+    "固有の名前ではない「%s」は出口として採用しない",
+    async (exitName) => {
+      searchAndGenerateStructuredContentWithSearchText.mockResolvedValue(
+        mockResult({ ...VALID_RAW, facilityCandidates: [{ gateName: "道玄坂改札", exitName }] },
+          "道玄坂改札を出て、改札口の先の出入口から出口へ進みます。")
+      );
+
+      const result = await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
+      expect(result?.facility).toMatchObject({
+        state: "confirmed",
+        pair: { gate: { name: "道玄坂改札" }, exit: null },
+      });
+    }
+  );
+
   test("facilityCandidates自体が不正な型(配列でない)の場合はunavailableとして扱う", async () => {
     searchAndGenerateStructuredContentWithSearchText.mockResolvedValue(
       mockResult({
@@ -459,6 +475,15 @@ describe("generateSingleCallNavigatorGuide", () => {
     const result = await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
     expect(result).toBeNull();
     expect(searchAndGenerateStructuredContentWithSearchText).toHaveBeenCalledTimes(2);
+  });
+
+  test("同じ地名を含む直通の路線名でも経路を捨てない", async () => {
+    searchAndGenerateStructuredContentWithSearchText.mockResolvedValue(
+      mockResult({ ...VALID_RAW, lines: ["相鉄新横浜線・東急新横浜線直通"] })
+    );
+
+    const result = await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
+    expect(result?.lines).toEqual(["相鉄新横浜線・東急新横浜線直通"]);
   });
 
   test("改札名に異常に長い文字列が来た場合は採用しない(セキュリティ: 後段プロンプトへの汚染防止)", async () => {
@@ -1121,6 +1146,14 @@ describe("selectFinalGuide", () => {
             },
   });
 
+  const withGateOnly = (guide: SingleCallNavigatorGuide, gate: string): SingleCallNavigatorGuide => ({
+    ...guide,
+    facility: {
+      state: "confirmed",
+      pair: { gate: { name: gate, confidenceLevel: "medium" }, exit: null, reason: null },
+    },
+  });
+
   afterEach(() => {
     vi.clearAllMocks();
     mockIsJevAvailable.mockReturnValue(false);
@@ -1186,11 +1219,42 @@ describe("selectFinalGuide", () => {
       expect(result?.boarding).toEqual(boarding);
     });
 
+    test("2回目に号車がなければ、同じ経路の1回目の号車を残す", async () => {
+      const result = await selectFinalGuide(via(["横浜駅"], "unavailable"), {
+        ...via(["横浜駅"], "confirmed"),
+        boarding: null,
+      });
+      expect(result?.facility.state).toBe("confirmed");
+      expect(result?.boarding).toEqual(boarding);
+    });
+
+    test("2回目で改札が変わったら、1回目の改札に合わせた号車は使わない", async () => {
+      const first = withGateOnly(via(["横浜駅"], "confirmed"), "西改札");
+      const result = await selectFinalGuide(first, {
+        ...via(["横浜駅"], "confirmed"),
+        boarding: null,
+      });
+      expect(result?.boarding).toBeNull();
+    });
+
     test("2回目の乗換駅が不明なら、改札だけ使い号車は使わない", async () => {
       const result = await selectFinalGuide(via(["横浜駅"], "unavailable"), via(null, "confirmed"));
       expect(result?.facility.state).toBe("confirmed");
       expect(result?.boarding).toBeNull();
     });
+  });
+
+  test("改札だけ確定した1回目より、出口も確定した2回目を採用する", async () => {
+    const complete = createGuide(["東急東横線"], 0, "3", "confirmed");
+    const first = withGateOnly(complete, "道玄坂改札");
+    const result = await selectFinalGuide(first, complete);
+    expect(result?.facility).toEqual(complete.facility);
+  });
+
+  test("2回目も改札だけなら1回目を維持する", async () => {
+    const complete = createGuide(["東急東横線"], 0, "3", "confirmed");
+    const first = withGateOnly(complete, "道玄坂改札");
+    expect(await selectFinalGuide(first, withGateOnly(complete, "西改札"))).toBe(first);
   });
 
   test("経路一致 & 改善（unavailable→confirmed）なら2回目のfacilityを採用", async () => {

@@ -15,14 +15,23 @@ import {
 } from "@/lib/domain/gate-exit-relation";
 
 describe("hasSurfaceGateCue", () => {
-  test("階付き改札口は地上合図", () => {
-    expect(hasSurfaceGateCue("2階改札口")).toBe(true);
-    expect(hasSurfaceGateCue("１階改札")).toBe(true);
+  test.each(["１階改札", "1階改札口", "1F改札", "地上改札"])("%s は地上合図", (name) => {
+    expect(hasSurfaceGateCue(name)).toBe(true);
   });
 
-  test("東口改札のような口改札は地上合図", () => {
-    expect(hasSurfaceGateCue("東口改札")).toBe(true);
-  });
+  test.each(["2階改札口", "3階改札", "11階改札", "地上2階改札", "2F改札"])(
+    "地上の階ではない %s は合図にしない",
+    (name) => {
+      expect(hasSurfaceGateCue(name)).toBe(false);
+    }
+  );
+
+  test.each(["東口改札", "元町口改札", "中央改札口", "博多改札口"])(
+    "階の分からない %s は合図にしない",
+    (name) => {
+      expect(hasSurfaceGateCue(name)).toBe(false);
+    }
+  );
 
   test("地下を含む改札は合図にしない", () => {
     expect(hasSurfaceGateCue("八重洲地下改札")).toBe(false);
@@ -35,9 +44,9 @@ describe("hasSurfaceGateCue", () => {
     expect(hasSurfaceGateCue("統合生成改札")).toBe(false);
   });
 
-  test("地上の改札口表記は合図にする", () => {
-    expect(hasSurfaceGateCue("博多改札口")).toBe(true);
+  test("地下1階は1階とみなさない", () => {
     expect(hasSurfaceGateCue("地下1階 改札口")).toBe(false);
+    expect(hasSurfaceGateCue("B1F改札")).toBe(false);
   });
 });
 
@@ -70,9 +79,9 @@ describe("classifyGateExitRelation", () => {
     expect(relation.kind).toBe("separate_exit");
   });
 
-  test("西谷→横浜の2階改札口+相鉄は gate_equals_exit", () => {
+  test("1階改札口+相鉄は gate_equals_exit", () => {
     const relation = classifyGateExitRelation({
-      gateNames: ["2階改札口"],
+      gateNames: ["1階改札口"],
       exitNames: [],
       arrivalLine: "相鉄本線",
       arrivalOperator: "",
@@ -158,7 +167,7 @@ describe("classifyGateExitRelation", () => {
     expect(relation.kind).toBe("exit_unknown");
   });
 
-  test("東口改札+JRは gate_equals_exit", () => {
+  test("東口改札+JRは出口が見つかっていないので exit_unknown", () => {
     const relation = classifyGateExitRelation({
       gateNames: ["東口改札"],
       exitNames: [],
@@ -167,7 +176,7 @@ describe("classifyGateExitRelation", () => {
       stationLines: ["JR中央線"],
       knownSeparateExitCount: 0,
     });
-    expect(relation.kind).toBe("gate_equals_exit");
+    expect(relation.kind).toBe("exit_unknown");
   });
 
   test("改札も出口も無ければ gate_and_exit", () => {

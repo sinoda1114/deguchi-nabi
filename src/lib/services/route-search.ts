@@ -167,7 +167,7 @@ export async function resolveRouteCandidate(
     return {
       ok: false,
       reason:
-        "この区間の鉄道経路情報が確認できません。駅名や目的地を見直してください。",
+        "この区間の鉄道経路を確認できませんでした。時間をおいてもう一度検索するか、別の駅でお試しください。",
     };
   }
 

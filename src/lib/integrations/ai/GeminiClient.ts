@@ -18,9 +18,17 @@ function generateUrl(model: string): string {
 }
 
 interface GeminiCandidate {
-  content?: { parts?: { text?: string }[] };
+  content?: { parts?: { text?: string; thought?: boolean }[] };
   finishReason?: string;
   groundingMetadata?: { webSearchQueries?: string[] };
+}
+
+/** 長い回答は複数の part に分かれて届く。思考の要約は回答に含めない。 */
+function answerText(candidate: GeminiCandidate | null): string {
+  return (candidate?.content?.parts ?? [])
+    .filter((part) => !part.thought)
+    .map((part) => part.text ?? "")
+    .join("");
 }
 
 interface GeminiResponse {
@@ -101,7 +109,7 @@ export async function generateStructuredContent<T>(
     },
   });
 
-  const text = candidate?.content?.parts?.[0]?.text;
+  const text = answerText(candidate);
   if (!text) return null;
 
   try {
@@ -141,7 +149,7 @@ export async function searchAndGenerateStructuredContent<T>(
     searchTimeoutMs
   );
 
-  const searchText = searchCandidate?.content?.parts?.[0]?.text;
+  const searchText = answerText(searchCandidate);
   const searchExecuted = (searchCandidate?.groundingMetadata?.webSearchQueries?.length ?? 0) > 0;
   if (!searchText || !searchExecuted) {
     console.info("[gemini]", {
@@ -190,7 +198,7 @@ export async function searchAndGenerateStructuredContentWithSearchText<T>(
     searchTimeoutMs
   );
 
-  const searchText = searchCandidate?.content?.parts?.[0]?.text;
+  const searchText = answerText(searchCandidate);
   const searchExecuted = (searchCandidate?.groundingMetadata?.webSearchQueries?.length ?? 0) > 0;
   if (!searchText || !searchExecuted) {
     console.info("[gemini]", {
@@ -259,7 +267,7 @@ export async function searchAndGenerateStructuredContentWithImage<T>(
     SEARCH_REQUEST_TIMEOUT_MS
   );
 
-  const searchText = searchCandidate?.content?.parts?.[0]?.text;
+  const searchText = answerText(searchCandidate);
   const searchExecuted = (searchCandidate?.groundingMetadata?.webSearchQueries?.length ?? 0) > 0;
   if (!searchText || !searchExecuted) return null;
 
@@ -295,7 +303,7 @@ async function extractStructuredContent<T>(
     },
   });
 
-  const extractedText = extractionCandidate?.content?.parts?.[0]?.text;
+  const extractedText = answerText(extractionCandidate);
   if (!extractedText) return null;
 
   try {

@@ -661,6 +661,25 @@ describe("JevClient", () => {
       expect(mockSystemOne).toHaveBeenCalledTimes(2);
     });
 
+    test("最高点が並んだら、どれも選ばない", async () => {
+      const mockSystemOne = vi.fn().mockResolvedValue({
+        answers: { isBestCandidate: { type: "noul", noul: 0.5 } },
+      });
+      vi.mocked(TypeSafeClient).mockImplementation(function (this: unknown) {
+        return { systemOne: mockSystemOne } as unknown as TypeSafeClient;
+      } as unknown as typeof TypeSafeClient);
+
+      const result = await selectBestFacilityPair(
+        [
+          { gate: { name: "中央南改札" }, exit: { name: "南口" }, reason: null },
+          { gate: { name: "中央北改札" }, exit: { name: "北口" }, reason: null },
+        ],
+        { destinationHint: "内科クリニック", arrivalStationName: "横浜駅", searchText: "" },
+        { apiKey: "test_key" }
+      );
+      expect(result.selectedIndex).toBeNull();
+    });
+
     test("候補が1つ以下の場合は例外をスロー", async () => {
       const mockSystemOne = vi.fn();
 

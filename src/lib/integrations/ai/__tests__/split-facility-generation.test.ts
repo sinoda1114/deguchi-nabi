@@ -49,6 +49,26 @@ describe("generateSplitFacilityPair", () => {
     expect(pair.paired).toBe(false);
   });
 
+  test("固有の名前ではない「出口」や「改札」は捨てる", async () => {
+    vi.mocked(searchAndGenerateStructuredContentWithSearchText)
+      .mockResolvedValueOnce({
+        data: { name: "出口", confidence: "high" },
+        searchText: "改札を出て出口へ進む",
+      })
+      .mockResolvedValueOnce({
+        data: { name: "改札", confidence: "high" },
+        searchText: "改札を出て出口へ進む",
+      });
+    const pair = await generateSplitFacilityPair({
+      apiKey: "k",
+      stationName: "渋谷駅",
+      stationCoordinates: null,
+      arrivalLine: "東急東横線",
+      destinationHint: null,
+    });
+    expect(pair).toMatchObject({ exit: null, gate: null });
+  });
+
   test("接続名が食い違う改札と出口は paired=false のまま組にしない", async () => {
     vi.mocked(searchAndGenerateStructuredContentWithSearchText)
       .mockResolvedValueOnce({

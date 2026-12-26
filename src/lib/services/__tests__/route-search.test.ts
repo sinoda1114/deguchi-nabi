@@ -1252,13 +1252,13 @@ describe("buildTransferAndExitSegments", () => {
     expect(isScoringBothHit(outcome.result.facilityRecommendation)).toBe(false);
   });
 
-  test("2階改札口+相鉄で出口が無いときは改札＝出口の案内にし、BothHit にはしない", async () => {
+  test("1階改札口+相鉄で出口が無いときは改札＝出口の案内にし、BothHit にはしない", async () => {
     const getUnifiedArrivalGuide = vi.fn(async () => ({
       boardingPosition: null,
       facility: {
         state: "confirmed" as const,
         pair: {
-          gate: { name: "2階改札口", confidence: highConfidence },
+          gate: { name: "1階改札口", confidence: highConfidence },
           exit: null,
           reason: null,
         },
