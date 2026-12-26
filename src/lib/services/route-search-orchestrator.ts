@@ -1,7 +1,9 @@
 import type { AccessibilityCondition, RouteGuide, RouteMode } from "@/lib/domain/route";
+import type { Destination } from "@/lib/domain/station";
 import type { User } from "@/lib/domain/user";
 import type { PlaceProviderPort } from "@/lib/integrations/place-provider/PlaceProviderPort";
 import type { StationProviderPort } from "@/lib/integrations/station-provider/StationProviderPort";
+import { lookupUnavailableOrThrow } from "@/lib/integrations/lookup-unavailable-error";
 import { routeProvider, stationProvider, placeProvider } from "@/lib/integrations";
 import {
   checkAiSearchQuota,
@@ -82,7 +84,12 @@ export async function resolveOriginDestination(
     destinationStationId = stationId;
     destinationLabel = station.stationName;
   } else {
-    const place = await deps.placeProvider.getPlace(input.destination.placeId);
+    let place: Destination | null;
+    try {
+      place = await deps.placeProvider.getPlace(input.destination.placeId);
+    } catch (error) {
+      return { ok: false, ...lookupUnavailableOrThrow(error) };
+    }
     if (!place) {
       return { ok: false, status: 404, error: "目的地が見つかりません" };
     }

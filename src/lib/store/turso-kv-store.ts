@@ -57,21 +57,37 @@ export class TursoKvStore implements KvCacheStore {
     value: T,
     opts: { ttlDays: number | null }
   ): Promise<void> {
+    await this.setMany(collection, [{ key, value }], opts);
+  }
+
+  async setMany<T>(
+    collection: string,
+    entries: { key: string; value: T }[],
+    opts: { ttlDays: number | null }
+  ): Promise<void> {
+    if (entries.length === 0) return;
     try {
       const now = new Date().toISOString();
       const expiresAt = opts.ttlDays != null ? addDaysIso(now, opts.ttlDays) : null;
       // created_at は初回のみ保持したいので ON CONFLICT では更新しない。
       await getTursoClient().execute(
         `INSERT INTO ${TABLE} (collection, key, value_json, verified_at, expires_at, created_at)
-         VALUES (?, ?, ?, ?, ?, ?)
+         VALUES ${entries.map(() => "(?, ?, ?, ?, ?, ?)").join(", ")}
          ON CONFLICT(collection, key) DO UPDATE SET
            value_json = excluded.value_json,
            verified_at = excluded.verified_at,
            expires_at = excluded.expires_at`,
-        [collection, key, JSON.stringify(value), now, expiresAt, now]
+        entries.flatMap(({ key, value }) => [
+          collection,
+          key,
+          JSON.stringify(value),
+          now,
+          expiresAt,
+          now,
+        ])
       );
     } catch (error) {
-      console.error(`[turso-kv-store] set 失敗: ${collection}/${key}`, error);
+      console.error(`[turso-kv-store] set 失敗: ${collection}/${entries[0].key}`, error);
     }
   }
 

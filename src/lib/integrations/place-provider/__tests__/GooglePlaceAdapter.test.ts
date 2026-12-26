@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { GooglePlaceAdapter } from "../GooglePlaceAdapter";
+import { LookupUnavailableError } from "@/lib/integrations/lookup-unavailable-error";
 import type { StationProviderPort } from "@/lib/integrations/station-provider/StationProviderPort";
 
 function jsonResponse(body: unknown) {
@@ -400,5 +401,56 @@ describe("GooglePlaceAdapter.searchPlaces 同名店舗の距離フィルタ", ()
     const results = await adapter.searchPlaces("テスト", { lat: 35.4436, lng: 139.585 });
 
     expect(results.map((r) => r.destinationId)).toEqual(["place_no_location"]);
+  });
+});
+
+describe("GooglePlaceAdapter 最寄り駅の検索と障害", () => {
+  const originalFetch = global.fetch;
+  const PLACE = {
+    id: "place_1",
+    displayName: { text: "テスト施設" },
+    formattedAddress: "テスト住所",
+    location: { latitude: 35.0, longitude: 139.0 },
+  };
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  function mockPlaces(respond: () => Promise<unknown>) {
+    global.fetch = vi.fn(respond) as unknown as typeof fetch;
+    const nearestStations = vi.fn(async () => []);
+    const adapter = new GooglePlaceAdapter("test-key", {
+      ...buildStationProvider(),
+      nearestStations,
+    });
+    return { adapter, nearestStations };
+  }
+
+  test("候補の一覧では最寄り駅を引かず、施設を1件選んだときだけ引く", async () => {
+    const list = mockPlaces(async () => jsonResponse({ places: [PLACE, { ...PLACE, id: "p2" }] }));
+    expect(await list.adapter.searchPlaces("テスト")).toHaveLength(2);
+    expect(list.nearestStations).not.toHaveBeenCalled();
+
+    const single = mockPlaces(async () => jsonResponse(PLACE));
+    await single.adapter.getPlace("place_1");
+    expect(single.nearestStations).toHaveBeenCalledWith(35.0, 139.0, 1);
+  });
+
+  test.each([
+    ["通信エラー", () => Promise.reject(new Error("timeout"))],
+    ["HTTP 500", async () => ({ ok: false, status: 500 })],
+    ["途中で切れた JSON", async () => ({ ok: true, json: () => Promise.reject(new SyntaxError()) })],
+  ])("%s は「見つからない」と区別できるように例外を投げる", async (_name, respond) => {
+    const { adapter } = mockPlaces(respond);
+
+    await expect(adapter.searchPlaces("テスト")).rejects.toThrow(LookupUnavailableError);
+    await expect(adapter.getPlace("place_1")).rejects.toThrow(LookupUnavailableError);
+  });
+
+  test.each([400, 404])("HTTP %d の施設は見つからない扱いにする", async (status) => {
+    const { adapter } = mockPlaces(async () => ({ ok: false, status }));
+
+    expect(await adapter.getPlace("gone")).toBeNull();
   });
 });

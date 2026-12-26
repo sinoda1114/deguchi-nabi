@@ -1,5 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { resolveOriginDestination } from "@/lib/services/route-search-orchestrator";
+import {
+  LOOKUP_UNAVAILABLE_MESSAGE,
+  LookupUnavailableError,
+} from "@/lib/integrations/lookup-unavailable-error";
 import type { OriginDestinationDeps } from "@/lib/services/route-search-orchestrator";
 import type { PlaceProviderPort } from "@/lib/integrations/place-provider/PlaceProviderPort";
 import type { StationProviderPort } from "@/lib/integrations/station-provider/StationProviderPort";
@@ -154,6 +158,25 @@ describe("resolveOriginDestination", () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.status).toBe(404);
+  });
+
+  test("施設の検索先が応答しない場合は、例外ではなく 503 と理由を返す", async () => {
+    const result = await resolveOriginDestination(
+      {
+        origin: { type: "station", stationId: "origin" },
+        destination: { type: "place", placeId: "place_1" },
+      },
+      null,
+      {
+        stationProvider: buildStationProvider(),
+        placeProvider: {
+          ...buildPlaceProvider(PLACE),
+          getPlace: () => Promise.reject(new LookupUnavailableError("Google Places")),
+        },
+      }
+    );
+
+    expect(result).toEqual({ ok: false, status: 503, error: LOOKUP_UNAVAILABLE_MESSAGE });
   });
 
   test("place の最寄り駅候補が空の場合は ok:false(400) を返す", async () => {

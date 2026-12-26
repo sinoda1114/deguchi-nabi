@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { LookupUnavailableError } from "@/lib/integrations/lookup-unavailable-error";
 import { searchStationsFromHeartRails } from "../heartrails";
 
 function jsonResponse(body: unknown) {
@@ -52,47 +53,42 @@ describe("searchStationsFromHeartRails", () => {
     expect(calledUrl).not.toContain("x=");
 
     expect(result).toHaveLength(1);
-    expect(result?.[0].stationName).toBe("名古屋駅");
-    expect(result?.[0].prefecture).toBe("愛知県");
-    expect(result?.[0].lines).toEqual(
+    expect(result[0].stationName).toBe("名古屋駅");
+    expect(result[0].prefecture).toBe("愛知県");
+    expect(result[0].lines).toEqual(
       expect.arrayContaining(["JR東海道本線", "JR中央本線"])
     );
   });
 
-  test("空文字クエリはAPIを呼ばずnullを返す", async () => {
+  test("空文字クエリはAPIを呼ばず0件を返す", async () => {
     const fetchMock = vi.fn();
     global.fetch = fetchMock as unknown as typeof fetch;
 
     const result = await searchStationsFromHeartRails("  ");
 
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(result).toBeNull();
+    expect(result).toEqual([]);
   });
 
-  test("APIエラー時はnullを返す(例外を投げない)", async () => {
-    global.fetch = vi.fn().mockRejectedValue(new Error("network error")) as unknown as typeof fetch;
+  test.each([
+    ["station が空", { response: { station: [] } }],
+    ["station の代わりに error が入る", { response: { error: "指定した駅名の駅が存在しません。" } }],
+  ])("該当駅がない応答(%s)は0件を返す", async (_name, body) => {
+    global.fetch = vi.fn().mockResolvedValue(jsonResponse(body)) as unknown as typeof fetch;
 
-    const result = await searchStationsFromHeartRails("名古屋");
-
-    expect(result).toBeNull();
+    expect(await searchStationsFromHeartRails("存在しない駅名")).toEqual([]);
   });
 
-  test("HTTPエラーレスポンスはnullを返す", async () => {
-    global.fetch = vi.fn().mockResolvedValue({ ok: false } as Response) as unknown as typeof fetch;
+  test.each([
+    ["通信エラー", async () => Promise.reject(new Error("network error"))],
+    ["HTTP 500", async () => ({ ok: false, status: 500 }) as Response],
+    ["JSON でない", async () => ({ ok: true, json: () => Promise.reject(new SyntaxError()) })],
+    ["中身がない", async () => jsonResponse(null)],
+    ["駅の形が違う", async () => jsonResponse({ response: { station: [{ name: 1 }] } })],
+  ])("%s は0件と区別できるように例外を投げる", async (_name, respond) => {
+    global.fetch = vi.fn(respond) as unknown as typeof fetch;
 
-    const result = await searchStationsFromHeartRails("名古屋");
-
-    expect(result).toBeNull();
-  });
-
-  test("該当駅が0件ならnullを返す", async () => {
-    global.fetch = vi.fn().mockResolvedValue(
-      jsonResponse({ response: { station: [] } })
-    ) as unknown as typeof fetch;
-
-    const result = await searchStationsFromHeartRails("存在しない駅名");
-
-    expect(result).toBeNull();
+    await expect(searchStationsFromHeartRails("名古屋")).rejects.toThrow(LookupUnavailableError);
   });
 
   test("クエリ内の記号(&, #, ?, %)がURLパラメータとして正しくエンコードされる", async () => {
@@ -119,13 +115,13 @@ describe("searchStationsFromHeartRails", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  test("50文字を超えるクエリはAPIを呼ばずnullを返す", async () => {
+  test("50文字を超えるクエリはAPIを呼ばず0件を返す", async () => {
     const fetchMock = vi.fn();
     global.fetch = fetchMock as unknown as typeof fetch;
 
     const result = await searchStationsFromHeartRails("あ".repeat(51));
 
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(result).toBeNull();
+    expect(result).toEqual([]);
   });
 });

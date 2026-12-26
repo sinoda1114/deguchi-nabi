@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@heroui/react";
 import { apiFetch, ApiError } from "@/lib/api-client";
-import type { Station } from "@/lib/domain/station";
+import type { Coordinates, Station } from "@/lib/domain/station";
 import type { FavoriteDestination, User } from "@/lib/domain/user";
 import type { RouteMode } from "@/lib/domain/route";
 import { OriginField } from "./OriginField";
@@ -45,6 +45,13 @@ async function fetchStation(stationId: string): Promise<Station | null> {
     if (error instanceof ApiError) return null;
     throw error;
   }
+}
+
+async function fetchNearestStation({ lat, lng }: Coordinates): Promise<Station | null> {
+  const res = await apiFetch<{ stations: Station[] }>(
+    `/api/stations/nearest?lat=${lat}&lng=${lng}`
+  );
+  return res.stations[0] ?? null;
 }
 
 interface SearchFormProps {
@@ -176,7 +183,7 @@ export function SearchForm({ user, homeStation, favoriteDestinations = [] }: Sea
         originAtStart,
         destinationAtStart,
         homeStation,
-        fetchStation
+        { fetchStation, fetchNearestStation }
       );
       if (!result) {
         setSwapError("入れ替えに失敗しました");

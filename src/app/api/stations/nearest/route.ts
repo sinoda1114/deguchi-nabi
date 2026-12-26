@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { stationProvider } from "@/lib/integrations";
+import { lookupUnavailableOrThrow } from "@/lib/integrations/lookup-unavailable-error";
 import { parseCoordinatesParam } from "@/lib/services/place-resolution";
 
 export async function GET(req: NextRequest) {
@@ -11,6 +12,11 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "lat/lng が不正です" }, { status: 400 });
   }
 
-  const stations = await stationProvider.nearestStations(coordinates.lat, coordinates.lng, 5);
-  return NextResponse.json({ stations });
+  try {
+    const stations = await stationProvider.nearestStations(coordinates.lat, coordinates.lng, 5);
+    return NextResponse.json({ stations });
+  } catch (error) {
+    const { status, error: message } = lookupUnavailableOrThrow(error);
+    return NextResponse.json({ error: message }, { status });
+  }
 }

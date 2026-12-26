@@ -28,6 +28,12 @@ export interface KvCacheStore {
     value: T,
     opts: { ttlDays: number | null }
   ): Promise<void>;
+  /** 複数件を1回の書き込みで保存する。 */
+  setMany<T>(
+    collection: string,
+    entries: { key: string; value: T }[],
+    opts: { ttlDays: number | null }
+  ): Promise<void>;
   /** 前方一致で削除し、削除件数を返す。 */
   deleteByKeyPrefix(collection: string, prefix: string): Promise<number>;
   /** 前方一致の件数を返す。 */

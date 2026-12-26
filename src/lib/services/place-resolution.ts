@@ -1,11 +1,16 @@
 import type { Coordinates, Destination, Station } from "@/lib/domain/station";
 import type { FavoriteDestination } from "@/lib/domain/user";
 import type { StationProviderPort } from "@/lib/integrations/station-provider/StationProviderPort";
+import { lookupUnavailableOrThrow } from "@/lib/integrations/lookup-unavailable-error";
 import type { PlaceProviderPort } from "@/lib/integrations/place-provider/PlaceProviderPort";
 
 export type SearchCandidate =
   | { kind: "station"; station: Station }
   | { kind: "place"; destination: Destination };
+
+export type DestinationSearchResult =
+  | { ok: true; candidates: SearchCandidate[]; notice?: string }
+  | { ok: false; status: 503; error: string };
 
 export interface PlaceResolutionDeps {
   stationProvider: StationProviderPort;
@@ -38,27 +43,43 @@ export function parseCoordinatesParam(
 /**
  * near(出発地の座標)を渡すと、その付近を優先した目的地検索になる
  * (同名施設の遠方店舗を誤って候補上位に出さないため)。
+ *
+ * 駅と施設の片方だけが失敗したときは、取れた候補に notice を添えて返す。候補が1つも
+ * 残らなければ、0件と間違えないよう ok: false にする。
  */
 export async function searchDestinationCandidates(
   query: string,
   deps: PlaceResolutionDeps,
   near?: Coordinates | null
-): Promise<SearchCandidate[]> {
-  const [stations, places] = await Promise.all([
+): Promise<DestinationSearchResult> {
+  const [stations, places] = await Promise.allSettled([
     deps.stationProvider.searchStations(query),
     deps.placeProvider.searchPlaces(query, near),
   ]);
 
-  return [
-    ...stations.map((station): SearchCandidate => ({ kind: "station", station })),
-    ...places.map((destination): SearchCandidate => ({ kind: "place", destination })),
+  const candidates = [
+    ...(stations.status === "fulfilled" ? stations.value : []).map(
+      (station): SearchCandidate => ({ kind: "station", station })
+    ),
+    ...(places.status === "fulfilled" ? places.value : []).map(
+      (destination): SearchCandidate => ({ kind: "place", destination })
+    ),
   ];
-}
 
-/** 目的地候補から経路探索の到着駅IDを決める(最寄り駅候補の先頭を採用)。 */
-export function resolveArrivalStationId(candidate: SearchCandidate): string | null {
-  if (candidate.kind === "station") return candidate.station.stationId;
-  return candidate.destination.nearestStationCandidates[0] ?? null;
+  let unavailable: { status: 503; error: string } | null = null;
+  for (const result of [stations, places]) {
+    if (result.status === "rejected") unavailable = lookupUnavailableOrThrow(result.reason);
+  }
+  if (!unavailable) return { ok: true, candidates };
+  if (candidates.length === 0) return { ok: false, ...unavailable };
+  return {
+    ok: true,
+    candidates,
+    notice:
+      stations.status === "rejected"
+        ? "駅の検索に失敗したため、施設だけを表示しています。"
+        : "施設の検索に失敗したため、駅だけを表示しています。",
+  };
 }
 
 export function candidateLabel(candidate: SearchCandidate): string {
