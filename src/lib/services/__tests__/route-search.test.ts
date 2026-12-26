@@ -602,6 +602,23 @@ describe("resolveRouteCandidate", () => {
     expect(result.reason).toContain("バリアフリー");
   });
 
+  test("accessible モードで AI 生成の経路しか返せない提供元には問い合わせない", async () => {
+    const findRailRoutes = vi.fn(async () => []);
+    const deps: RouteSearchDeps = {
+      routeProvider: { onlyAiGenerated: true, findRailRoutes },
+      stationProvider: buildStationProvider(FACILITIES_WITH_ELEVATOR),
+    };
+
+    const accessible = await resolveRouteCandidate({ ...BASE_INPUT, mode: "accessible" }, deps);
+    expect(accessible.ok).toBe(false);
+    if (accessible.ok) return;
+    expect(accessible.reason).toContain("バリアフリー経路を確認できません");
+    expect(findRailRoutes).not.toHaveBeenCalled();
+
+    await resolveRouteCandidate({ ...BASE_INPUT, mode: "easy" }, deps);
+    expect(findRailRoutes).toHaveBeenCalledTimes(1);
+  });
+
   test("AI 生成ルートの場合は routeWarnings に警告文言を含む", async () => {
     const routeProvider: RouteProviderPort = {
       async findRailRoutes() {
