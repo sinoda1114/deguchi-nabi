@@ -4,8 +4,9 @@ import { isDeployedOnVercel } from "@/lib/runtime/deployment";
 /**
  * Turso に置いた fixed-window カウンタによるレートリミット。
  *
- * 未認証かつ Gemini 課金が発生する経路検索(/api/routes/search、経路結果RSC)を
- * 濫用から守る。Vercel 上では Turso 未設定・実行時エラーのとき拒否する(fail-closed)。
+ * 未認証かつ外部APIの課金が発生する経路検索(/api/routes/search、経路結果RSC。Gemini)と
+ * 目的地検索(/api/places/search。Google Places)を濫用から守る。
+ * Vercel 上では Turso 未設定・実行時エラーのとき拒否する(fail-closed)。
  * 公開の Gemini 中継が1か月濫用された事故(2026-12)を受け、可用性より課金の上限を
  * 優先する。ローカル開発(VERCEL_ENV 未設定)では従来どおり通す。
  */
@@ -19,6 +20,8 @@ export const RATE_LIMITED_MESSAGE =
   "アクセスが集中しています。しばらく待ってから再度お試しください。";
 export const SEARCH_UNAVAILABLE_MESSAGE =
   "現在、経路検索を一時的に停止しています。しばらく待ってから再度お試しください。";
+export const PLACES_SEARCH_UNAVAILABLE_MESSAGE =
+  "現在、目的地検索を一時的に停止しています。しばらく待ってから再度お試しください。";
 
 // 掃除(古いwindowの行削除)の発火確率。毎回律儀に掃除するとレスポンスの
 // クリティカルパスに余計なDB往復が増えるため、確率的に間引く。
@@ -120,12 +123,27 @@ async function incrementCounter(bucket: string, windowStart: number): Promise<nu
   return row ? Number(row.count) : 1;
 }
 
-const ROUTES_SEARCH_LIMITS = [
+interface LimitRule {
+  scope: string;
+  limit: number;
+  windowSeconds: number;
+  perIp: boolean;
+}
+
+const ROUTES_SEARCH_LIMITS: readonly LimitRule[] = [
   { scope: "routes-search", limit: 10, windowSeconds: 60, perIp: true },
   { scope: "routes-search-daily", limit: 60, windowSeconds: 86400, perIp: true },
   // アプリ全体の日次上限。IP を変えながらの濫用でも Gemini 課金がこの回数で止まる。
   { scope: "routes-search-global-daily", limit: 200, windowSeconds: 86400, perIp: false },
-] as const;
+];
+
+// 目的地の入力欄は、入力が250ms止まるたびに検索する。1回の経路検索で何度も呼ばれるため、
+// 経路検索より緩くする。
+const PLACES_SEARCH_LIMITS: readonly LimitRule[] = [
+  { scope: "places-search", limit: 30, windowSeconds: 60, perIp: true },
+  { scope: "places-search-daily", limit: 200, windowSeconds: 86400, perIp: true },
+  { scope: "places-search-global-daily", limit: 1000, windowSeconds: 86400, perIp: false },
+];
 
 /**
  * /api/routes/search と経路結果RSC(routes/result/page.tsx)で共有するポリシー:
@@ -140,9 +158,18 @@ const ROUTES_SEARCH_LIMITS = [
  * 「任意の24時間で N 回まで」ではない。課金の上限という目的には許容範囲と判断し、
  * sliding window 等の複雑な実装は見送る。
  */
-export async function checkRoutesSearchRateLimit(ip: string): Promise<RateLimitResult> {
+export function checkRoutesSearchRateLimit(ip: string): Promise<RateLimitResult> {
+  return checkLimits(ROUTES_SEARCH_LIMITS, ip);
+}
+
+/** /api/places/search のポリシー。数え方と日次の境界の限界は checkRoutesSearchRateLimit と同じ。 */
+export function checkPlacesSearchRateLimit(ip: string): Promise<RateLimitResult> {
+  return checkLimits(PLACES_SEARCH_LIMITS, ip);
+}
+
+async function checkLimits(rules: readonly LimitRule[], ip: string): Promise<RateLimitResult> {
   const ipKey = rateLimitKeyForIp(ip);
-  for (const { scope, limit, windowSeconds, perIp } of ROUTES_SEARCH_LIMITS) {
+  for (const { scope, limit, windowSeconds, perIp } of rules) {
     const bucket = perIp ? `${scope}:${ipKey}` : `${scope}:all`;
     const result = await checkFixedWindowLimit(bucket, limit, windowSeconds);
     if (result.kind !== "allowed") return result;

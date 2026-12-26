@@ -304,3 +304,49 @@ describe("DestinationField 候補一覧の閉店・公式サイト注記", () =>
     expect(container.textContent).not.toContain("公式サイト確認済み");
   });
 });
+
+describe("DestinationField 検索の回数制限", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  const originalFetch = global.fetch;
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    global.fetch = originalFetch;
+  });
+
+  async function type(text: string) {
+    const input = container.querySelector('input[aria-label="目的地"]') as HTMLInputElement;
+    await act(async () => {
+      typeInto(input, text);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+  }
+
+  test("制限されたら理由を表示し、次の検索が通れば消す", async () => {
+    const message = "検索の回数が上限に達しました。";
+    global.fetch = vi.fn(async (input: RequestInfo | URL) =>
+      new URL(String(input), "https://deguchi-nabi.test").searchParams.get("q") === "渋谷"
+        ? Response.json({ error: message }, { status: 429 })
+        : Response.json({ candidates: [{ kind: "station", station: STATION }] })
+    ) as unknown as typeof fetch;
+
+    const { DestinationField } = await import("../DestinationField");
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => {
+      root.render(
+        <DestinationField user={null} favoriteDestinations={[]} value={null} onChange={vi.fn()} />
+      );
+    });
+
+    await type("渋谷");
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe(message);
+
+    await type("渋谷駅");
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(container.textContent).toContain("渋谷駅");
+  });
+});
