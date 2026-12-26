@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@heroui/react";
 import { apiFetch, ApiError } from "@/lib/api-client";
@@ -63,15 +63,12 @@ interface SearchFormProps {
 export function SearchForm({ user, homeStation, favoriteDestinations = [] }: SearchFormProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const [draft] = useState(() => loadSearchFormDraft());
   const [origin, setOrigin] = useState<OriginChoice | null>(
-    draft?.origin ??
-      (user && homeStation ? { type: "home_station", label: homeStation.stationName } : null)
+    user && homeStation ? { type: "home_station", label: homeStation.stationName } : null
   );
-  const [destination, setDestination] = useState<SearchCandidate | null>(
-    draft?.destination ?? null
-  );
-  const [mode, setMode] = useState<RouteMode>(draft?.mode ?? "easy");
+  const [destination, setDestination] = useState<SearchCandidate | null>(null);
+  const [mode, setMode] = useState<RouteMode>("easy");
+  const [draftRestored, setDraftRestored] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [swapping, setSwapping] = useState(false);
   const [swapError, setSwapError] = useState<string | null>(null);
@@ -88,9 +85,22 @@ export function SearchForm({ user, homeStation, favoriteDestinations = [] }: Sea
     destinationRef.current = destination;
   }, [origin, destination]);
 
+  // 下書きはサーバーの描画では読めない。最初の描画で読むとサーバーの HTML と食い違い、
+  // 選んだモードの表示だけが戻るため、描画の後に取り込む。
+  /* eslint-disable react-hooks/set-state-in-effect -- 外部システム(sessionStorage)との同期 */
+  useLayoutEffect(() => {
+    const draft = loadSearchFormDraft();
+    if (draft?.origin) setOrigin(draft.origin);
+    if (draft?.destination) setDestination(draft.destination);
+    if (draft) setMode(draft.mode);
+    setDraftRestored(true);
+  }, []);
+  /* eslint-enable react-hooks/set-state-in-effect */
+
   useEffect(() => {
+    if (!draftRestored) return;
     saveSearchFormDraft({ origin, destination, mode });
-  }, [origin, destination, mode]);
+  }, [draftRestored, origin, destination, mode]);
 
   // 未ログイン中のみ、SSRでは取得できないlocalStorage(外部システム)のデフォルト出発駅を
   // ここで取り込む。下書き(draft)も無く出発地が未選択なら、ログイン時のhomeStationと同様に

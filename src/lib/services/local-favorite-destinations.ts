@@ -22,7 +22,7 @@ function isSameTarget(existing: FavoriteDestination, input: FavoriteDestinationI
   return false;
 }
 
-function isValidStation(value: unknown): value is Station {
+export function isValidStation(value: unknown): value is Station {
   if (!value || typeof value !== "object") return false;
   const s = value as Record<string, unknown>;
   return (
@@ -36,7 +36,7 @@ function isValidStation(value: unknown): value is Station {
   );
 }
 
-function isValidDestination(value: unknown): value is Destination {
+export function isValidDestination(value: unknown): value is Destination {
   if (!value || typeof value !== "object") return false;
   const d = value as Record<string, unknown>;
   return (

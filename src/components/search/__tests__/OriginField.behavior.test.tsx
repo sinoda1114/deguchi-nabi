@@ -171,11 +171,11 @@ describe("OriginField 駅候補選択は座標を OriginChoice に載せる", ()
       typeInto(originInput, "名古屋");
     });
     await act(async () => {
-      await Promise.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 300));
     });
 
     const nagoyaButton = Array.from(container.querySelectorAll("button")).find(
-      (button) => button.textContent === nagoya.stationName
+      (button) => button.textContent?.startsWith(nagoya.stationName)
     );
     expect(nagoyaButton).toBeDefined();
     act(() => {

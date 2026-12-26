@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Input } from "@heroui/react";
-import { ApiError, apiFetch } from "@/lib/api-client";
+import { ApiError, apiFetch, searchFailureMessage } from "@/lib/api-client";
+import { useDismiss } from "@/lib/hooks/useDismiss";
 import { useDebouncedValue } from "@/lib/hooks/useDebouncedValue";
 import type { SearchCandidate } from "@/lib/services/place-resolution";
 import {
@@ -26,15 +27,18 @@ interface DestinationFieldProps {
   originCoordinates?: Coordinates | null;
 }
 
+interface DestinationSearch {
+  query: string;
+  candidates: SearchCandidate[];
+  notice: string | null;
+  error: string | null;
+}
+
 /** 検索候補を一意に識別するキー(登録済み判定・保存中状態の管理に使う)。 */
 export function candidateKey(candidate: SearchCandidate): string {
   return candidate.kind === "station"
     ? `station:${candidate.station.stationId}`
     : `place:${candidate.destination.destinationId}`;
-}
-
-function isSearchRefused(error: unknown): error is ApiError {
-  return error instanceof ApiError && (error.status === 429 || error.status === 503);
 }
 
 export function DestinationField({
@@ -45,16 +49,18 @@ export function DestinationField({
   originCoordinates = null,
 }: DestinationFieldProps) {
   const [query, setQuery] = useState("");
-  const debouncedQuery = useDebouncedValue(query, 250);
-  const [candidates, setCandidates] = useState<SearchCandidate[]>([]);
-  const [searchError, setSearchError] = useState<string | null>(null);
+  const debouncedQuery = useDebouncedValue(query.trim(), 250);
+  const [latestSearch, setLatestSearch] = useState<DestinationSearch | null>(null);
   const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  useDismiss(containerRef, open, close);
   const [favorites, setFavorites] = useState(favoriteDestinations);
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (value || debouncedQuery.trim().length === 0) {
+    if (value || !debouncedQuery) {
       return;
     }
     let cancelled = false;
@@ -63,16 +69,23 @@ export function DestinationField({
       params.set("lat", String(originCoordinates.lat));
       params.set("lng", String(originCoordinates.lng));
     }
-    apiFetch<{ candidates: SearchCandidate[] }>(`/api/places/search?${params.toString()}`)
-      .then((res) => {
-        if (cancelled) return;
-        setCandidates(res.candidates);
-        setSearchError(null);
-      })
-      .catch((error) => {
-        if (cancelled) return;
-        setCandidates([]);
-        setSearchError(isSearchRefused(error) ? error.message : null);
+    apiFetch<{ candidates: SearchCandidate[]; notice?: string }>(
+      `/api/places/search?${params.toString()}`
+    )
+      .then(({ candidates, notice }): DestinationSearch => ({
+        query: debouncedQuery,
+        candidates,
+        notice: notice ?? (candidates.length === 0 ? "候補が見つかりません" : null),
+        error: null,
+      }))
+      .catch((error): DestinationSearch => ({
+        query: debouncedQuery,
+        candidates: [],
+        notice: null,
+        error: searchFailureMessage(error),
+      }))
+      .then((search) => {
+        if (!cancelled) setLatestSearch(search);
       });
     return () => {
       cancelled = true;
@@ -81,6 +94,9 @@ export function DestinationField({
     // オブジェクト参照ではなく値(lat/lng)で依存を見て不要な再検索を防ぐ。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debouncedQuery, value, originCoordinates?.lat, originCoordinates?.lng]);
+
+  // 入力を変えた後に、前の検索の候補を選べないようにする。
+  const search = !value && latestSearch?.query === query.trim() ? latestSearch : null;
 
   // ログイン中は親から渡るfavoriteDestinations(サーバー確定値)にそのまま追従する
   // (ログイン後にローカル保存分をサーバーへ移行した場合の再取得にも対応するため)。
@@ -145,7 +161,7 @@ export function DestinationField({
   }
 
   return (
-    <div className="relative">
+    <div ref={containerRef} className="relative">
       <label className="mb-1 flex items-center gap-1 text-xs font-bold text-[var(--foreground-muted)]">
         <SearchPictogram type="destination" className="h-3.5 w-3.5" />
         目的地
@@ -210,15 +226,20 @@ export function DestinationField({
       {/* 選択確定前の候補一覧からの星クリックでも失敗しうるため、value有無に関わらず表示する */}
       {saveError ? <p className="mt-1 text-xs text-[var(--danger)]">{saveError}</p> : null}
 
-      {searchError && !value && query.trim().length > 0 ? (
+      {search?.error ? (
         <p role="alert" className="mt-1 text-xs text-[var(--danger)]">
-          {searchError}
+          {search.error}
+        </p>
+      ) : null}
+      {search?.notice ? (
+        <p role="status" className="mt-1 text-xs text-[var(--foreground-muted)]">
+          {search.notice}
         </p>
       ) : null}
 
-      {open && !value && query.trim().length > 0 && candidates.length > 0 ? (
+      {open && search && search.candidates.length > 0 ? (
         <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] shadow-lg">
-          {candidates.map((candidate) => {
+          {search.candidates.map((candidate) => {
             const key = candidateKey(candidate);
             const favorited = isFavorited(candidate);
             return (
