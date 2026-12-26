@@ -7,6 +7,7 @@ import {
   FEEDBACK_TEXT_MAX_LENGTH,
   type FeedbackCategory,
 } from "@/lib/domain/feedback";
+import { ROUTE_GUIDE_ID_MAX_LENGTH } from "@/lib/services/route-search-query";
 
 const VALID_CATEGORIES: FeedbackCategory[] = [
   "wrong_car",
@@ -36,7 +37,8 @@ export const POST = memberApi(async (req: NextRequest) => {
   const isTooLong = (value: unknown, maxLength: number) =>
     typeof value === "string" && value.length > maxLength;
   if (
-    [routeGuideId, targetEntity, body.reportedValue, body.suggestedValue].some((value) =>
+    isTooLong(routeGuideId, ROUTE_GUIDE_ID_MAX_LENGTH) ||
+    [targetEntity, body.reportedValue, body.suggestedValue].some((value) =>
       isTooLong(value, FEEDBACK_TEXT_MAX_LENGTH)
     ) ||
     isTooLong(body.comment, FEEDBACK_COMMENT_MAX_LENGTH)

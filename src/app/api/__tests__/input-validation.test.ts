@@ -21,6 +21,10 @@ import { GET as nearest } from "../stations/nearest/route";
 const YOKOHAMA = `hr_${encodeURIComponent("横浜")}_139.6199_35.4658`;
 const NISHIYA = `hr_${encodeURIComponent("西谷")}_139.5701_35.4787`;
 
+const LONG_ROUTE_ID = ["リゾートゲートウェイ・ステーション", "東京ディズニーランド・ステーション"]
+  .map((name) => `hr_${encodeURIComponent(name)}_139.8808_35.6362`)
+  .reduce((from, to) => `route_${from}_${to}_easy`);
+
 function post(body: unknown): NextRequest {
   return new NextRequest("http://localhost/api", { method: "POST", body: JSON.stringify(body) });
 }
@@ -66,8 +70,8 @@ describe("POST /api/favorites", () => {
     expect(saved.favorites).toHaveLength(0);
   });
 
-  test("正しい内容は保存する", async () => {
-    expect((await addFavorite(post(VALID))).status).toBe(200);
+  test.each([VALID.routeGuideId, LONG_ROUTE_ID])("正しい内容は保存する(%s)", async (routeGuideId) => {
+    expect((await addFavorite(post({ ...VALID, routeGuideId }))).status).toBe(200);
     expect(saved.favorites).toHaveLength(1);
   });
 });
@@ -88,5 +92,10 @@ describe("POST /api/feedback", () => {
   test("上限ちょうどのコメントは保存する", async () => {
     expect((await sendFeedback(post({ ...VALID, comment: "あ".repeat(2000) }))).status).toBe(200);
     expect(saved.feedback).toHaveLength(1);
+  });
+
+  test("駅名が長い経路についても送れる", async () => {
+    expect(LONG_ROUTE_ID.length).toBeGreaterThan(300);
+    expect((await sendFeedback(post({ ...VALID, routeGuideId: LONG_ROUTE_ID }))).status).toBe(200);
   });
 });

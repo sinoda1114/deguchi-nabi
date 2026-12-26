@@ -29,6 +29,12 @@ const VALID_MODES: readonly RouteMode[] = ["fastest", "easy", "accessible"];
 // Google Places の place ID は英数字・ハイフン・アンダースコアのみ。
 const PLACE_ID_PATTERN = /^[A-Za-z0-9_-]{1,256}$/;
 
+/**
+ * 経路 ID は出発駅と到着駅の ID (それぞれ最大 600 文字) をつないで作る。
+ * 駅名は URL エンコードされ、日本語1文字が9文字になる。
+ */
+export const ROUTE_GUIDE_ID_MAX_LENGTH = 1300;
+
 export function isRouteMode(value: unknown): value is RouteMode {
   return VALID_MODES.some((mode) => mode === value);
 }

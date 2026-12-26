@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { memberApi } from "@/lib/auth/member-api";
 import { getSessionUser } from "@/lib/auth/session";
-import { isRouteMode, isValidStationId } from "@/lib/services/route-search-query";
+import {
+  isRouteMode,
+  isValidStationId,
+  ROUTE_GUIDE_ID_MAX_LENGTH,
+} from "@/lib/services/route-search-query";
 import { addFavorite, listFavorites } from "@/lib/store/favorite-repository";
 
 // 表示名は「駅名 → 施設名」。施設名を含めても収まる長さにする。
-const MAX_TEXT_LENGTH = 300;
+const MAX_LABEL_LENGTH = 300;
 
 export const GET = memberApi(async () => {
   const user = await getSessionUser();
@@ -29,8 +33,8 @@ export const POST = memberApi(async (req: NextRequest) => {
   if (
     !routeGuideId ||
     !label ||
-    routeGuideId.length > MAX_TEXT_LENGTH ||
-    label.length > MAX_TEXT_LENGTH ||
+    routeGuideId.length > ROUTE_GUIDE_ID_MAX_LENGTH ||
+    label.length > MAX_LABEL_LENGTH ||
     !isValidStationId(query?.originStationId) ||
     !isValidStationId(query?.destinationStationId) ||
     !isRouteMode(query?.mode)
