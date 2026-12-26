@@ -38,7 +38,8 @@ function isSearchCandidate(value: unknown): value is SearchCandidate {
 
 /** 座標は駅 ID から戻せるので、下書きには残さない。 */
 function withoutCoordinates(origin: OriginChoice | null): OriginChoice | null {
-  if (origin?.type !== "station") return origin;
+  if (!origin) return null;
+  if (origin.type === "home_station") return { type: "home_station", label: origin.label };
   return { type: "station", stationId: origin.stationId, label: origin.label };
 }
 
@@ -67,7 +68,9 @@ export function loadSearchFormDraft(): SearchFormDraft | null {
 
 export function saveSearchFormDraft(draft: SearchFormDraft): void {
   try {
-    window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ ...draft, origin: withoutCoordinates(draft.origin) }));
+    const { destination, mode } = draft;
+    const stored: SearchFormDraft = { origin: withoutCoordinates(draft.origin), destination, mode };
+    window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
   } catch {
     // 下書きを残せなくても検索はできる。
   }
