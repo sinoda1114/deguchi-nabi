@@ -262,13 +262,22 @@ describe("generateSingleCallNavigatorGuide", () => {
       estimatedMinutes: 50,
       ...overrides,
     });
-    const transferStationsOf = async (overrides: object) => {
+    const transferStationsOf = async (overrides: object, searchText = TRANSFER_TEXT) => {
       searchAndGenerateStructuredContentWithSearchText.mockResolvedValue(
-        mockResult(raw(overrides), TRANSFER_TEXT)
+        mockResult(raw(overrides), searchText)
       );
       const guide = await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
       return guide?.transferStationNames;
     };
+
+    test("本文と全角半角の書き方が違うだけの乗換駅は落とさない", async () => {
+      expect(
+        await transferStationsOf({ transferStations: ["YRP野比"] }, "ＹＲＰ野比駅で乗り換える。")
+      ).toEqual(["YRP野比駅"]);
+      expect(
+        await transferStationsOf({ transferStations: ["ＹＲＰ野比"] }, "ＹＲＰ野比駅で乗り換える。")
+      ).toEqual(["YRP野比駅"]);
+    });
 
     test("本文にある乗換駅を駅名に揃えて返す", async () => {
       expect(await transferStationsOf({ transferStations: ["横浜"] })).toEqual(["横浜駅"]);

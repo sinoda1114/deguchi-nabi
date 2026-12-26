@@ -337,7 +337,7 @@ function extractTransferStationNames(
   for (const value of raw.transferStations) {
     if (!isNonEmptyBoundedText(value, MAX_FACILITY_NAME_LENGTH)) return null;
     const key = normalizeStationName(value);
-    if (!isVerbatimInSearchText(key, searchText)) return null;
+    if (!isVerbatimInSearchText(key, searchText.normalize("NFKC"))) return null;
     if (route.endpoints.some((s) => normalizeStationName(s.stationName) === key)) return null;
     names.push(`${key}駅`);
   }
