@@ -65,11 +65,6 @@ const CONFIDENCE_RANK: Record<ConfidenceLevel, number> = {
   high: 3,
 };
 
-/**
- * provenance(出所)に応じた confidence の上限。surveyed(現地調査済み)のみ
- * high まで許容し、map_estimate・ai_inferred は medium が上限(検索裏付けの
- * あるAI推定でもmediumまで、というアーキテクチャ相談の結論に基づく)。
- */
 const CONFIDENCE_CAP_BY_PROVENANCE: Record<Provenance, ConfidenceLevel> = {
   surveyed: "high",
   map_estimate: "medium",

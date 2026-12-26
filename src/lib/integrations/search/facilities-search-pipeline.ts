@@ -54,10 +54,6 @@ interface SourceWithBody {
   body: string;
 }
 
-/**
- * 検索クエリを構築する。駅の構内図・改札/出口を狙う定番クエリに加え、
- * 目的地ヒントがある場合は最寄り出口を狙うクエリも足す。
- */
 function buildQueries(stationName: string, destinationHint: string | null): string[] {
   const queries = [`${stationName} 構内図`, `${stationName} 改札 出口`];
   if (destinationHint) {
@@ -66,7 +62,6 @@ function buildQueries(stationName: string, destinationHint: string | null): stri
   return queries;
 }
 
-/** Serper検索結果を source-scoring.ts が期待する候補型へ変換する。 */
 function toCandidate(result: { title: string; link: string; date?: string }): SearchSourceCandidate {
   return {
     url: result.link,
@@ -75,7 +70,6 @@ function toCandidate(result: { title: string; link: string; date?: string }): Se
   };
 }
 
-/** 同名駅の曖昧性解消のため、抽出プロンプトに載せる駅コンテキストを組み立てる。 */
 function stationContext(
   stationName: string,
   operator: string,
@@ -92,10 +86,6 @@ function stationContext(
   return `${base}${coordPart}`;
 }
 
-/**
- * link重複を除いた検索結果をスコアリングし、score>0 のものを降順で上位N件
- * 採用する。
- */
 function selectTopSources(
   results: { title: string; link: string; date?: string }[]
 ): ScoredSearchSource[] {
@@ -113,7 +103,6 @@ function selectTopSources(
     .slice(0, MAX_ADOPTED_SOURCES);
 }
 
-/** 採用ソースから deriveSourceConfidence で confidence を導出し、検証時刻・有効期限を付与する。 */
 function buildConfidence(adopted: ScoredSearchSource[], nowIso: string, expiresIso: string): Confidence {
   const base = deriveSourceConfidence(adopted, "ai_inferred");
   return { ...base, verifiedAt: nowIso, expiresAt: expiresIso };
@@ -152,14 +141,12 @@ export async function searchStationFacilitiesViaPipeline(
   coordinates: Coordinates | null,
   destinationHint: string | null
 ): Promise<StationFacility[]> {
-  // 1. 検索: 全クエリを並列実行し、link重複を除いて平坦化する。
   const queries = buildQueries(stationName, destinationHint);
   const searchResults = await Promise.all(
     queries.map((q) => serperSearch(keys.serperApiKey, q))
   );
   const flattened = searchResults.flat();
 
-  // 2. スコアリング: 公式ドメイン優先で上位を採用する。
   const adopted = selectTopSources(flattened);
   if (adopted.length === 0) return [];
 
@@ -177,7 +164,6 @@ export async function searchStationFacilitiesViaPipeline(
   );
   if (withBody.length === 0) return [];
 
-  // 4. 構造化抽出: 取得本文からGeminiで改札・出口を抽出する(非検索1段)。
   const stationLabel = stationContext(stationName, operator, lines, coordinates);
   const prompt = buildExtractionPrompt(stationLabel, withBody);
   const extracted = await generateStructuredContent<{ facilities: GeneratedFacility[] }>(
@@ -192,8 +178,6 @@ export async function searchStationFacilitiesViaPipeline(
   const validFacilities = extracted.facilities.filter(isValidFacility);
   if (validFacilities.length === 0) return [];
 
-  // 5. StationFacility へ変換: confidence は採用ソース(本文取得できたもの)から
-  //    導出し、全施設に共通で付与する。provenance=ai_inferred(上限medium)。
   const now = new Date();
   const nowIso = now.toISOString();
   const expiresIso = new Date(now.getTime() + CONFIDENCE_TTL_DAYS * MS_PER_DAY).toISOString();

@@ -31,7 +31,7 @@ export const PLACES_SEARCH_UNAVAILABLE_MESSAGE =
 const CLEANUP_PROBABILITY = 0.01;
 // 掃除で削除する行の閾値。使う最長のウィンドウ(日次/86400秒)より
 // 十分長く保持し、集計中の行を誤って消さないようにする。
-const CLEANUP_RETENTION_SECONDS = 2 * 24 * 60 * 60; // 2日
+const CLEANUP_RETENTION_SECONDS = 2 * 24 * 60 * 60;
 
 function hasTursoEnv(): boolean {
   return Boolean(process.env.TURSO_DATABASE_URL) && Boolean(process.env.TURSO_AUTH_TOKEN);
@@ -41,10 +41,7 @@ function storeUnusable(): RateLimitResult {
   return isDeployedOnVercel() ? { kind: "unavailable" } : { kind: "allowed" };
 }
 
-/**
- * 確率的に古いwindowの行を掃除する。fire-and-forget(呼び出し元をブロックしない)。
- * 例外は握りつぶす(掃除の失敗が本体のレートリミット判定に影響してはならない)。
- */
+/** 掃除の失敗は判定に影響させない。 */
 function maybeCleanup(nowSeconds: number): void {
   if (Math.random() >= CLEANUP_PROBABILITY) return;
 
@@ -60,9 +57,6 @@ function maybeCleanup(nowSeconds: number): void {
   }
 }
 
-/**
- * bucket 単位・windowSeconds ごとの固定ウィンドウで1回分を数え、上限を超えたかを返す。
- */
 export async function checkFixedWindowLimit(
   bucket: string,
   limit: number,

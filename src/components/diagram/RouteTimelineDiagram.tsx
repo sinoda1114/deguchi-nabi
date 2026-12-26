@@ -24,13 +24,7 @@ const NODE_ACCENT: Record<RouteTimelineIcon, string> = {
   destination: "var(--danger)",
 };
 
-/**
- * NODE_ACCENTの各背景色に対して十分なコントラストを持つ前景色。
- * text-white固定だと--segment-trainのような明度の高い色でコントラスト
- * 不足になるため、既存デザイントークンの対応するforeground変数を使う
- * (start/passageは専用のforeground変数が無いため、明度差が大きく
- * 確保できる--backgroundで代用する。AIレビュー指摘に基づく修正)。
- */
+/** text-white だと明度の高い背景色で読みにくくなる。 */
 const NODE_FOREGROUND: Record<RouteTimelineIcon, string> = {
   start: "var(--background)",
   train: "var(--segment-train-foreground)",
@@ -42,12 +36,6 @@ const NODE_FOREGROUND: Record<RouteTimelineIcon, string> = {
   destination: "var(--danger-foreground)",
 };
 
-/**
- * 経路全体を一目で把握できる縦タイムライン。出発駅→乗車→到着駅→出口→目的地を
- * SVGアイコン付きのノードと接続線でつなぐ(「ルート全体が見えない、今どこで
- * あと何駅か分からない」というフィードバックへの対応)。詳細情報は持たず、
- * 全体像の把握に徹する(詳細はRouteDiagram/SegmentDetailで確認する)。
- */
 export function RouteTimelineDiagram({ nodes }: RouteTimelineDiagramProps) {
   return (
     <div aria-label="ルート全体の流れ" className="flex flex-col">

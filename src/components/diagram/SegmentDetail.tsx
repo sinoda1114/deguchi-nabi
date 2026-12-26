@@ -4,12 +4,6 @@ interface SegmentDetailProps {
   segment: RouteSegment;
 }
 
-/**
- * 区間の詳細情報(instruction文・ホーム番号・乗車理由)を常時展開表示する。
- * 以前はボタンクリックで開閉するトグルUIだったが、ユーザーから「毎回
- * 詳細を見るために押すのが手間」との指摘を受け、常に展開した状態で
- * 表示する設計に変更した(SegmentDetailToggleから改名)。
- */
 export function SegmentDetail({ segment }: SegmentDetailProps) {
   return (
     <div className="mt-2 rounded-[var(--radius-card)] bg-[var(--surface-raised)] p-3">

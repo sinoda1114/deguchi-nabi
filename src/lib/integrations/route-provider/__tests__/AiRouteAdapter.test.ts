@@ -176,7 +176,6 @@ describe("AiRouteAdapter.findRailRoutes", () => {
   test("駅のどちらかが解決できない場合は空配列を返し、生成は呼ばない", async () => {
     const stationProvider = fakeStationProvider({
       [ORIGIN_STATION.stationId]: ORIGIN_STATION,
-      // destination は未解決(null)
     });
     const adapter = new AiRouteAdapter("test-key", stationProvider);
 

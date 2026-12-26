@@ -50,21 +50,8 @@ function buildSegments(
 }
 
 /**
- * 全駅間の経路をGeminiのGoogle Search Groundingで検索の裏付けを取って生成する
- * アダプター。fixture(手動確認済みハードコードデータ)は2026-07-20に廃止した
- * (chore/remove-fixtures)。
- *
- * 2026-07-21: 経路生成(ai-route-generation.ts)を単体で呼ぶのをやめ、単一呼び出し
- * (single-call-navigator.ts)の生成結果を使うよう変更した(路線・乗換回数・
- * 所要時間に加え、改札・出口・乗車位置・徒歩ルートまで1回の検索セッションで
- * まとめて生成する方式への統合)。destinationHintが渡された場合、
- * getSharedSingleCallNavigatorGuideによりAiStationAdapter.getUnifiedArrivalGuide
- * 側の呼び出しと結果を共有するため、1リクエストでGeminiを2回呼ばずに済む
- * (single-call-navigator.tsのJSDoc参照)。
- *
- * AI生成結果は永続キャッシュしない(council議論2026-07-20: 検索を伴うAI生成は
- * 実行ごとに表現が揺れうる性質であり、初回生成結果を長期TTLで固定する設計自体が
- * この揺れと相性が悪いと判断。AiStationAdapterと同方針)。
+ * AiStationAdapter.getUnifiedArrivalGuide と同じ生成結果を共有し、Gemini を2回呼ばない。
+ * 検索のたびに表現が揺れるため、生成結果は永続キャッシュしない。
  */
 export class AiRouteAdapter implements RouteProviderPort {
   readonly onlyAiGenerated = true;

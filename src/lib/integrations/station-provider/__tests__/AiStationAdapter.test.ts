@@ -2,13 +2,6 @@ import { LookupUnavailableError } from "@/lib/integrations/lookup-unavailable-er
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { classifyFacilityRecommendation, uniqueChosenGateOf } from "@/lib/domain/facility-recommendation";
 
-/**
- * KvCacheStore(@/lib/store/kv-cache-store の getKvCacheStore)のインメモリ・
- * フェイク。nearby-stations(HeartRails検索結果のキャッシュ、AI生成ではない
- * ため撤去対象外)のget/setのみ検証に使う。facilities/boarding/arrival-guide
- * のAI生成結果は永続キャッシュしなくなったため(council議論2026-07-20)、
- * LRU・レート制限・SWR関連のフェイク実装は不要になり削除した。
- */
 const kvState = new Map<string, Map<string, unknown>>();
 
 function clearKvState(): void {
@@ -507,8 +500,6 @@ describe("AiStationAdapter.getFacilities", () => {
     await adapter.getFacilities("hr_test");
 
     expect(generateStationFacilities).toHaveBeenCalledTimes(3);
-    // ai-station-facilitiesコレクションへのKV読み書きが行われないことを直接検証する
-    // (searchStations経由のnearby-stationsコレクションへの書き込みは対象外。/ai-review指摘)。
     expect(kvStoreMock.get).not.toHaveBeenCalledWith("ai-station-facilities", expect.anything());
     expect(kvStoreMock.setMany).not.toHaveBeenCalledWith(
       "ai-station-facilities",
@@ -599,8 +590,6 @@ describe("AiStationAdapter.getArrivalGuideNarrativeSteps", () => {
 
     expect(result).toEqual([NARRATIVE_STEP]);
     expect(generateArrivalNarrativeSteps).toHaveBeenCalledTimes(2);
-    // ai-arrival-guide-stepsコレクションへのKV読み書きが行われないことを直接検証する
-    // (/ai-review指摘)。
     expect(kvStoreMock.get).not.toHaveBeenCalledWith("ai-arrival-guide-steps", expect.anything());
     expect(kvStoreMock.setMany).not.toHaveBeenCalledWith(
       "ai-arrival-guide-steps",

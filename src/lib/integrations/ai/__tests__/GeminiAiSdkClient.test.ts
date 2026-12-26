@@ -44,11 +44,6 @@ describe("GeminiAiSdkClient", () => {
   });
 
   describe("searchAndGenerateStructuredContent", () => {
-    // callerId/searchModel/extractionModelは全てモデルピン留め(chore/pin-models-
-    // pattern-a)で必須引数化した。呼び出し元がバージョンを明示しない限り
-    // コンパイルが通らないようにするための変更のため、テストも全呼び出しで
-    // 明示的に渡す。
-
     test("正常系: 検索実行(groundingMetadata有り)→抽出の2段呼び出しで結果を返す", async () => {
       generateTextMock.mockResolvedValue({
         text: "検索結果テキスト",

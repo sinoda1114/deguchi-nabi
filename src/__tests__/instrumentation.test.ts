@@ -150,7 +150,6 @@ describe("instrumentation", () => {
     expect(registerTelemetryMock).not.toHaveBeenCalled();
     expect(consoleErrorSpy).toHaveBeenCalled();
 
-    // 2回目の呼び出しでは(1回目の失敗が握りつぶされているため)リトライされ、成功する。
     await register();
     expect(NodeTracerProviderMock).toHaveBeenCalledTimes(2);
     expect(registerTelemetryMock).toHaveBeenCalledTimes(1);

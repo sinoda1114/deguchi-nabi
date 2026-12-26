@@ -57,7 +57,7 @@ describe("local-default-origin-station", () => {
   test("パースは通るが形の不正なデータ(手動編集等)はnull扱いにする", () => {
     window.localStorage.setItem(
       "deguchi-nabi:local-default-origin-station",
-      JSON.stringify({ stationId: "st_1" }) // stationName等が欠落
+      JSON.stringify({ stationId: "st_1" })
     );
     expect(getLocalDefaultOriginStation()).toBeNull();
   });

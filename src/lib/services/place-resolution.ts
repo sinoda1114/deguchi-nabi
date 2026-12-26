@@ -22,11 +22,7 @@ const MAX_LATITUDE = 90;
 const MIN_LONGITUDE = -180;
 const MAX_LONGITUDE = 180;
 
-/**
- * クエリパラメータ由来の lat/lng 文字列(未指定は null)を座標に変換する。
- * `Number(null)` が `0` になる罠を避けるため、欠落・空文字は変換前に弾く。
- * 範囲外の値(緯度経度として無効)も位置バイアス無しとして扱う。
- */
+/** `Number(null)` は 0 になるため、欠落と空文字は変換前に弾く。 */
 export function parseCoordinatesParam(
   lat: string | null,
   lng: string | null
@@ -98,21 +94,18 @@ export type FavoriteDestinationInput =
   | { kind: "station"; station: Station; label: string }
   | { kind: "place"; destination: Destination; label: string };
 
-/** 検索候補(SearchCandidate)を目的地登録APIへ渡す入力形式に変換する。 */
 export function toFavoriteDestinationInput(candidate: SearchCandidate): FavoriteDestinationInput {
   return candidate.kind === "station"
     ? { kind: "station", station: candidate.station, label: candidateLabel(candidate) }
     : { kind: "place", destination: candidate.destination, label: candidateLabel(candidate) };
 }
 
-/** 登録済みの目的地(FavoriteDestination)を検索フォームで扱う検索候補に変換する。 */
 export function toSearchCandidate(favorite: FavoriteDestination): SearchCandidate {
   return favorite.kind === "station"
     ? { kind: "station", station: favorite.station }
     : { kind: "place", destination: favorite.destination };
 }
 
-/** 登録済みの目的地と検索候補が同じ駅/施設を指しているかを判定する(選択中ハイライト等に使う)。 */
 export function isSameFavoriteTarget(
   favorite: FavoriteDestination,
   candidate: SearchCandidate

@@ -24,7 +24,6 @@ interface DestinationFieldProps {
   favoriteDestinations: FavoriteDestination[];
   value: SearchCandidate | null;
   onChange: (candidate: SearchCandidate | null) => void;
-  /** 出発地の座標。渡すと検索結果がその付近を優先するようになる(位置バイアス)。 */
   originCoordinates?: Coordinates | null;
 }
 
@@ -35,7 +34,6 @@ interface DestinationSearch {
   error: string | null;
 }
 
-/** 検索候補を一意に識別するキー(登録済み判定・保存中状態の管理に使う)。 */
 export function candidateKey(candidate: SearchCandidate): string {
   return candidate.kind === "station"
     ? `station:${candidate.station.stationId}`
@@ -129,7 +127,6 @@ export function DestinationField({
     setSavingKey(key);
     setSaveError(null);
 
-    // 未ログイン時はサーバーに送らずlocalStorageへ保存する(ログイン後にサーバー側へ移行できる)。
     if (!user) {
       const result = addLocalFavoriteDestination(toFavoriteDestinationInput(candidate));
       if (result.ok) {
@@ -150,7 +147,6 @@ export function DestinationField({
       );
       setFavorites((prev) => [...prev, res.favoriteDestination]);
     } catch (error) {
-      // 検索自体は継続できるよう、ボタンを再度押し直せる状態に戻しつつエラーだけ表示する
       setSaveError(
         failureMessage(error, "目的地の登録に失敗しました。もう一度お試しください。")
       );

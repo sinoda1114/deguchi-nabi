@@ -174,9 +174,9 @@ describe("fetchImageAsInlineData", () => {
   });
 
   test("Content-Length偽装・欠落時もストリーム読み取り中に上限超過を検知してnullを返す(/ai-review指摘、High: 旧実装はarrayBuffer()で全読み込み後にしか判定できなかった)", async () => {
-    const chunkSize = 4 * 1024 * 1024; // 4MB
+    const chunkSize = 4 * 1024 * 1024;
     let pulled = 0;
-    const totalChunksAvailable = 11; // 上限(10MB)を大きく超える量を用意
+    const totalChunksAvailable = 11;
     const stream = new ReadableStream<Uint8Array>({
       pull(controller) {
         if (pulled >= totalChunksAvailable) {

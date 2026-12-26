@@ -12,7 +12,6 @@ export interface StationLookups {
   fetchNearestStation: (coordinates: Coordinates) => Promise<Station | null>;
 }
 
-/** 出発地(OriginChoice)を目的地の駅として使えるStationに解決する。 */
 async function resolveOriginAsStation(
   origin: OriginChoice,
   homeStation: Station | null,
@@ -22,7 +21,6 @@ async function resolveOriginAsStation(
   return fetchStation(origin.stationId);
 }
 
-/** 目的地(SearchCandidate)を出発地として使えるOriginChoiceに解決する。 */
 async function resolveDestinationAsOrigin(
   destination: SearchCandidate,
   { fetchStation, fetchNearestStation }: StationLookups

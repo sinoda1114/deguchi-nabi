@@ -16,7 +16,6 @@ export interface SerperSearchResult {
   title: string;
   link: string;
   snippet: string;
-  /** Serperが推定した発行日(取得できない場合は省略される)。 */
   date?: string;
 }
 
@@ -35,10 +34,6 @@ function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
 }
 
-/**
- * organic配列の1件を SerperSearchResult へ正規化する。link/title が無い項目は
- * 検索結果として使えないため null を返して呼び出し側で除外する。
- */
 function toSearchResult(item: SerperOrganicItem): SerperSearchResult | null {
   if (!isNonEmptyString(item.link) || !isNonEmptyString(item.title)) return null;
   return {

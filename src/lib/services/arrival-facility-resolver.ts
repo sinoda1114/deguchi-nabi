@@ -370,7 +370,6 @@ function gateNameMatchesLast(
   return lastGate !== null && lastGate === mergedGate;
 }
 
-/** 単一呼び出し・分割・収録・OSM の片方だけ確定を、改札/出口ごとに優先順位で合成する。 */
 export function mergeFacilityPartials(input: {
   last: FacilityRecommendation | null;
   splitPartial: FacilityRecommendation | null;

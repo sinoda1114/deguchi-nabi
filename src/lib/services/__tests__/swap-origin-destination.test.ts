@@ -56,7 +56,6 @@ describe("swapOriginAndDestination", () => {
       longitude: NISHIYA_STATION.longitude,
     });
     expect(result?.newDestination).toEqual({ kind: "station", station: HOME_STATION });
-    // 駅の完全情報はどちらもpropsだけで揃うため、追加APIフェッチは不要
     expect(fetchStation).not.toHaveBeenCalled();
   });
 

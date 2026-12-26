@@ -1,7 +1,3 @@
-/**
- * TypeSafe System One (JEV) ヘルスチェッククライアント
- * 疎通確認とfail-open機能を提供
- */
 
 import { TypeSafeClient, noul } from "@typesafe-ai/sdk";
 
@@ -13,9 +9,6 @@ export interface JevHealthCheckResult {
 
 const HEALTH_CHECK_TIMEOUT_MS = 5000;
 
-/**
- * TypeSafe System Oneヘルスチェック（noop decision呼び出し）
- */
 export async function checkJevHealth(): Promise<JevHealthCheckResult> {
   const JEV_API_KEY = process.env.JEV_API_KEY;
 

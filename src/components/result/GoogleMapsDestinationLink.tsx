@@ -9,10 +9,6 @@ interface GoogleMapsDestinationLinkProps {
   className?: string;
 }
 
-/**
- * 出口の先は地図アプリに渡す前提の目的地リンク。
- * 店名 / Place ID を優先し、ピンに店名が載るようにする。
- */
 export function GoogleMapsDestinationLink({
   destination,
   className,

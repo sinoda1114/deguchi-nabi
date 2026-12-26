@@ -12,9 +12,6 @@ export interface UnifiedBoardingPosition {
   confidence: Confidence;
 }
 
-/**
- * 到着区間の号車政策。排他的。unified / omit / gate の直積は表現しない。
- */
 export type ArrivalCarPolicy =
   | { type: "unified"; position: UnifiedBoardingPosition }
   | { type: "forGate"; gate: UniqueChosenGate }
@@ -36,10 +33,6 @@ export function arrivalCarPolicyFrom(result: {
   return { type: "independent" };
 }
 
-/**
- * 到着区間の号車だけを政策に従って取る。非到着区間では呼ばない。
- * forGate で無条件 getBoardingPosition へ落ちない。
- */
 export async function resolveArrivalSegmentBoarding(
   policy: ArrivalCarPolicy,
   stationProvider: StationProviderPort,

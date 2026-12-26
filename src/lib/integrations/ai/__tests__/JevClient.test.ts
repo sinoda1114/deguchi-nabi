@@ -578,7 +578,6 @@ describe("JevClient", () => {
 
   describe("selectBestFacilityPair (Phase 2-B)", () => {
     test("複数候補から最適な1つを選択（候補1を選択）", async () => {
-      // 候補1のスコアが高い（0.9）、候補2のスコアが低い（0.3）
       const mockSystemOne = vi.fn()
         .mockResolvedValueOnce({
           answers: {
@@ -621,7 +620,6 @@ describe("JevClient", () => {
     });
 
     test("複数候補から最適な1つを選択（候補2を選択）", async () => {
-      // 候補1のスコアが低い（0.2）、候補2のスコアが高い（0.85）
       const mockSystemOne = vi.fn()
         .mockResolvedValueOnce({
           answers: {

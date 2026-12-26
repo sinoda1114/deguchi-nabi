@@ -22,10 +22,6 @@ interface WalkingMinutesLineProps {
   originKind: WalkingOriginKind;
 }
 
-/**
- * 乗車+徒歩の合計目安。徒歩は直線×道なり係数の概算なので「目安」と明記する。
- * 起点は出口/改札/駅代表のいずれか。出口からの距離であるかのように誤認させない。
- */
 export function WalkingMinutesLine({
   estimatedDurationMinutes,
   walkingMinutes,

@@ -56,11 +56,6 @@ const ONE_HOUR_MS = 60 * 60 * 1000;
  * 同じ考え方: 数値の厳密な最適化ではなく、体感として「大差ない」範囲を定数化する)。
  */
 const DURATION_TIE_THRESHOLD_MINUTES = 5;
-/**
- * 出発時刻を指定できないこのアプリの検索全般に常時付与する免責文言。
- * このアプリには departureTime に相当する概念が無く、常に「出発時刻未指定」の
- * 通常時経路案内であるため、モードやAI生成有無に関わらず必ず warnings に含める。
- */
 export const NO_DEPARTURE_TIME_DISCLAIMER =
   "この案内は通常時の経路情報です。実際の到着番線・最適な乗車位置は、利用日時や運行状況によって異なる場合があります。";
 export type { Coordinates };
@@ -70,10 +65,6 @@ export interface RouteSearchInput {
   originLabel: string;
   destinationStationId: string;
   destinationLabel: string;
-  /**
-   * 目的地(place由来)の座標。目的地に応じた出口選定(docs/04_EXIT_SELECTION_DESIGN.md)
-   * に使う。目的地が駅そのもの(station由来)の場合は座標を持たないため null。
-   */
   destinationCoordinates: Coordinates | null;
   mode: RouteMode;
   accessibility: AccessibilityCondition;
@@ -93,11 +84,6 @@ export type {
   ExitRecommendationTier,
 } from "./facility-coordinate-selection";
 
-/**
- * 経路候補の選定結果。ストリーミング表示では、これが確定した時点で
- * ヘッダー・出発地/目的地・所要時間等をすぐに描画できる
- * (号車・改札・出口の解決を待つ必要がない)。
- */
 export interface RouteCandidateResult {
   ok: true;
   routeId: string;
@@ -105,15 +91,9 @@ export interface RouteCandidateResult {
   originName: string;
   destinationName: string;
   arrivalStationName: string;
-  /**
-   * 到着駅の中心座標。出口の方角判定(resolveExitRecommendation)に使う。
-   * resolveRouteCandidate で既に取得済みの arrivalStation から作るため、
-   * buildTransferAndExitSegments 側での再フェッチを避けられる。
-   */
   arrivalStationCoordinates: Coordinates | null;
   /** 到着駅の事業者。HeartRails では空文字になりうる。 */
   arrivalOperator: string | null;
-  /** 到着駅の路線一覧。改札＝出口判定の地下鉄文脈に使う。 */
   arrivalStationLines: readonly string[];
   estimatedDurationMinutes: number;
   transferCount: number;
@@ -137,10 +117,6 @@ export function unavailableModeReason(
     : null;
 }
 
-/**
- * 経路候補を取得し、モードに応じて最適な候補を選ぶ。
- * (searchRouteGuide の先頭部分をそのまま抽出したもの)
- */
 export async function resolveRouteCandidate(
   input: RouteSearchInput,
   deps: RouteSearchDeps
@@ -190,11 +166,7 @@ export async function resolveRouteCandidate(
     input.destinationStationId
   );
 
-  // このアプリには出発時刻を指定する概念自体が存在しない(常に「出発時刻未指定」の
-  // 検索)ため、NO_DEPARTURE_TIME_DISCLAIMERはモード・AI生成有無に関わらず常に含める。
-  // AI生成警告は「この経路情報自体の確からしさ」に関する既存の警告のため、
-  // より一般的な免責文言より先に出す(既存テストが routeWarnings[0] に
-  // AI警告を期待しているため、順序を変えない)。
+  // AI 生成の警告を、一般的な免責文言より先に出す。
   const routeWarnings = [
     ...(chosen.isAiGenerated
       ? [
@@ -314,42 +286,15 @@ export interface FacilitiesBuildSuccess {
   transferSegment: RouteSegment;
   exitSegment: RouteSegment;
   recommendedExit: string;
-  /**
-   * 改札・出口の3状態(confirmed/alternatives/unavailable、2026-07-22追加)。
-   * gate/exitを個別のStationFacility|nullで持つ設計から置き換えた。「Aまたは
-   * B」のように2択には絞れているが1つに断定できない情報を、alternatives
-   * 状態として隠さず保持する(Fable 5・Codexの独立レビューで一致した結論)。
-   */
   facilityRecommendation: FacilityRecommendation;
   elevator: StationFacility | null;
-  /**
-   * 出口・改札が方角のみの案内(tier: "approximate")に格下げされたか。
-   * ページ上部で1回だけ注記を出すために使う(segment単位では繰り返さない)。
-   */
   hasApproximateGuidance: boolean;
-  /**
-   * facilityRecommendation.state === "alternatives" かどうか。
-   * ページ上部で1回だけ「複数候補があります」の注記を出すために使う
-   * (FacilitiesWarningBadges.tsx参照。hasApproximateGuidanceと同じ設計)。
-   */
   hasAlternativesGuidance: boolean;
-  /**
-   * hasApproximateGuidanceがtrueの場合のみ、目的地の方角(8方位ラベル)。
-   * 改札名・出口名の代わりには使わない、あくまで「推奨方向」として独立に
-   * 提示するための値(computeKeyInstruction・UI双方で同じ扱いを徹底する)。
-   */
   approximateDirectionLabel: string | null;
-  /**
-   * gate/exitの解決結果+AI生成の改札後導線から組み立てた詳細ステップ列。
-   * buildTransferAndExitSegments内で1度だけ生成し(AI呼び出しの重複防止)、
-   * searchRouteGuideはこれを再生成せずそのまま使う。
-   */
   arrivalGuide: ArrivalGuide;
   /**
-   * 統合生成(gateを基準に決定)が返した乗車位置(2026-07-20追加)。統合生成が
-   * 使われなかった/出口を確認できなかった場合はnull。buildTrainSegmentsは
-   * これが非nullの区間では独立した乗車位置生成(getBoardingPosition)を
-   * 呼ばず、この値をそのまま採用する(gateと矛盾しない号車にするため)。
+   * 改札に合わせて決めた号車。非 null なら getBoardingPosition を呼ばない。
+   * 改札と矛盾する号車を出さないため。
    */
   unifiedBoardingPosition: UnifiedBoardingPosition | null;
   /**
@@ -364,66 +309,29 @@ export interface FacilitiesBuildSuccess {
   gateExitRelation: GateExitRelation;
 }
 
-/**
- * 到着駅の改札・出口・エレベーター情報を取得し、transfer/exit セグメントを組み立てた結果。
- * RouteDiagramSection / ConfidenceSummarySection / RouteOverviewContent /
- * RouteTimelineDiagramSection / FacilitiesWarningBadges が共有する Promise の型として使う。
- */
 export type FacilitiesSearchResult =
   | { ok: true; result: FacilitiesBuildSuccess }
   | { ok: false; reason: string };
 
-/**
- * 到着駅の改札・出口・エレベーター情報から transfer/exit セグメントを組み立てる
- * (searchRouteGuide の到着駅 facilities 解決部分をそのまま抽出)。
- */
 export async function buildTransferAndExitSegments(
   candidate: RouteCandidateResult,
   input: RouteSearchInput,
   deps: Pick<RouteSearchDeps, "stationProvider">
 ): Promise<FacilitiesSearchResult> {
-  // 目的地がplace由来(施設等)の場合、施設名を検索ヒントとしてgetFacilitiesへ
-  // 渡す設計だったが、本番同一構成でのE2E検証(西谷駅→kawara CAFE&DINING横浜店等)で
-  // hint有りの方が駅全体検索より改札・出口の確認精度が悪化する(すべて
-  // 「確認できません」になる)ことを確認した。絞り込み型の指示文言("最も近い
-  // 改札・出口を優先して調べて")が、既存の保守的ルール("確認できない設備は
-  // 創作しない")と相互作用し、目的地との近さを確認できない場合に駅全体の
-  // 回答まで抑制してしまうのが原因と推定している(council議論)。
-  //
-  // 検証ゲート(destination-hint-verification.test.ts)で「hint有り≧hint無し」を
-  // 確認できるまで、DESTINATION_HINT_ENABLED環境変数でヒント注入自体を
-  // デフォルトOFFにして止血する。フラグOFF時はgetFacilities呼び出し自体が
-  // destinationHint=nullになり、AiStationAdapterのキャッシュ照合・
-  // レートリミッタも含めてこの機能導入前と完全に同一の挙動になる。
+  // 施設名を渡すと「確認できません」が増えたため、既定では渡さない
+  // (destination-hint-verification.test.ts で比べられる)。
   const destinationHint =
     process.env.DESTINATION_HINT_ENABLED === "1" && input.destinationCoordinates
       ? input.destinationLabel
       : null;
 
-  // 単一呼び出し方式(single-call-navigator.ts、getUnifiedArrivalGuide経由)向けの
-  // 目的地ヒントは、上記destinationHintとは別に、DESTINATION_HINT_ENABLEDフラグに
-  // 関わらず常に渡す。上記フラグは旧方式(getFacilitiesへのヒント注入)で精度が
-  // 悪化した問題への止血であり、単一呼び出し方式は目的地名を検索対象そのもの
-  // (ユーザー入力)として扱う別設計のため対象外(resolveRouteCandidateの
-  // destinationHintForRouteと同じ理由)。
-  //
-  // 重要: findRailRoutes(resolveRouteCandidate内)にはdestinationHintForRouteを
-  // 渡しているため、ここでフラグ経由のdestinationHint(既定でnull)を使うと、
-  // 同じ区間でも2つの呼び出しの目的地ヒントが食い違い、getSharedSingleCall
-  // NavigatorGuideのキャッシュキーが一致せずGeminiを2回呼んでしまう
-  // (実機レビューで発覚、single-call-navigator.tsのキャッシュ設計が無効化される)。
+  // DESTINATION_HINT_ENABLED に関わらず、findRailRoutes と同じヒントを渡す。食い違うと
+  // 共有キャッシュのキーが一致せず、Gemini を2回呼ぶ。
   const destinationHintForUnifiedGuide = input.destinationCoordinates
     ? input.destinationLabel
     : null;
 
-  // 駅・出口はAI生成facilities一覧が座標を持たないため
-  // resolveExitRecommendationの座標ベース選定の対象外になり、常に
-  // hasApproximateGuidance(方角のみ)以下に落ちる構造的な限界があった
-  // (council議論2026-07-20)。座標マッチングを経由せず改札・出口・徒歩ルートを
-  // 直接AIに回答させる統合生成(unified-arrival-guide-generation.ts)を、
-  // accessibleモード以外に限って試す(accessibleモードはエレベーター有無の
-  // 確定が必須のため、統合生成が取得しないelevator/escalatorを取りに行く
-  // 旧方式(getFacilities)を使う)。
+  // accessible はエレベーターの有無が要るため、getFacilities を使う。
   let elevator: StationFacility | null = null;
   let escalator: StationFacility | null = null;
 
@@ -462,15 +370,7 @@ export async function buildTransferAndExitSegments(
   let recommendation: ExitRecommendation;
 
   if (unified) {
-    // 改札・出口は互いに独立して採否を判定する(2026-07-21実機発覚: 単一呼び出し
-    // 方式(single-call-navigator.ts)へ移行後、旧「exitが確認できた場合のみ
-    // gateも採用する」ロジックのままだと、改札名だけ確信度高く抽出できていても
-    // 出口が同じ応答内でたまたま未確認だった場合にgateごと丸ごと「確認できません」
-    // にしてしまう不具合が発生した(西谷駅→kawara CAFE&DINING横浜店で再現)。
-    // 単一呼び出し方式では改札・出口は同じ検索セッションから独立した事実として
-    // 抽出されるため、「存在する情報は必ず出す、隠さない」という既定方針を
-    // 改札・出口の組み合わせ判定にも一貫して適用する(facility自体が既に
-    // single-call-navigator.tsでこの方針に沿って3状態判定済み)。
+    // 出口が未確認でも、確認できた改札は出す。
     facilityRecommendation = unified.facility;
     unifiedWalkingSteps = unified.walkingSteps;
     const hasExit = facilityCandidatesOf(facilityRecommendation, (pair) => pair.exit).length > 0;
@@ -478,16 +378,7 @@ export async function buildTransferAndExitSegments(
       ? { tier: "exact", exit: null, destinationDirectionLabel: null }
       : { tier: "unavailable", exit: null, destinationDirectionLabel: null };
   } else if (canTryUnified) {
-    // 統合生成を試みたが出口を確認できなかった場合、旧方式(getFacilities、
-    // AI生成2回)へはフォールバックせず「確認できません」のまま返す
-    // (/security-review指摘、Medium: フォールバックすると1リクエストで
-    // 統合生成+旧方式の計4回の課金対象AI呼び出しが発生しうる。IPレートリミット
-    // はリクエスト数のみをカウントしAIコストを見ていないため、同じ日次予算内で
-    // 達成可能なコスト消費が実質倍増してしまう。canGenerateNarrativeと同じ
-    // 「1リクエストで2系統のAI呼び出しを重ねない」というコスト濫用対策の
-    // 考え方を踏襲する。旧方式にフォールバックしても、座標を持たないAI生成
-    // facilityでは同じ理由でほぼ確実に「確認できません」に落ちるため、
-    // 追加コストに見合うだけの効果も期待しにくい)。
+    // 費用が増えるだけで、座標の無い施設からは出口を選べないため、getFacilities には進まない。
     facilityRecommendation = { state: "unavailable", reason: "改札・出口の情報が確認できませんでした" };
     recommendation = { tier: "unavailable", exit: null, destinationDirectionLabel: null };
   } else {
@@ -553,11 +444,7 @@ export async function buildTransferAndExitSegments(
   const gateNames = gateFacilities.map((f) => f.name);
   const gateIsAlternatives = facilityRecommendation.state === "alternatives" && gateFacilities.length > 1;
 
-  // 改札自体が実在未確認(gateNames.length === 0)の場合のみ「確認できません」と
-  // 明示する。実在する場合はconfidenceで隠さず必ず改札名を表示する(隠す設計から、
-  // 常に値を出す設計への転換。実機検証でユーザーから「隠す」設計への強い不満が
-  // 出たことを受けた再設計)。alternatives(複数候補)の場合は候補名を"/"区切りで
-  // 列挙し、「いずれか」であることを明示する(先頭候補を暗黙の推奨に見せない)。
+  // 候補が複数のときは、先頭を推奨に見せないよう全候補を並べる。
   const transferSegment: RouteSegment = {
     type: "transfer",
     from: candidate.arrivalStationName,
@@ -592,16 +479,6 @@ export async function buildTransferAndExitSegments(
     warnings: [],
   };
 
-  // exitが実在確認できている場合は、confidenceで隠さず必ず出口名を表示する。
-  // 以前は"high_risk"種別としてconfidence.levelがmedium未満なら非表示にして
-  // いたが、これが原因で改札・出口情報の大半が「確認できません」表示になり、
-  // 実機検証でユーザーから強い不満が出た。第三者レビューの結論
-  // (guide-step-visibility.ts参照)を受け、「隠す」のではなく「存在する情報は
-  // 必ず出す」設計に転換した。上部サマリー「利用出口」(RouteExitStat.tsx、
-  // overview-field.ts経由)・「ルートの流れ」タイムライン(route-timeline-
-  // nodes.ts)・このexitSegmentの3箇所とも同じ基準(実在すれば表示、confidence
-  // では隠さない)に揃えている。alternatives(複数候補)の場合も同様に全候補を
-  // 隠さず列挙する(2026-07-22、「AまたはB」を丸ごと非表示にしていた問題への対応)。
   const exitFacilities = facilityCandidatesOf(facilityRecommendation, (pair) => pair.exit);
   const exitNames = exitFacilities.map((f) => f.name);
   const exitIsAlternatives = facilityRecommendation.state === "alternatives" && exitFacilities.length > 1;
@@ -653,15 +530,7 @@ export async function buildTransferAndExitSegments(
             name: f.name,
             confidence: f.confidence,
           })),
-    // 具体的な出口名を確認できていない場合のみ「確認できません」と明示する。
-    // 方角(◯◯側)を出口名の代用として表示しない設計は維持する(方角は
-    // hasApproximateGuidance/approximateDirectionLabel経由で「推奨方向」として
-    // 別途提示する)。改札＝出口のときは失敗文を出さない。
     instruction: exitPresentation.instruction,
-    // 出口自体が未確定(実在するかどうか未確認)の場合は、常にunavailable
-    // (確認不能)として扱う。実在する場合は、実際のconfidenceをそのまま
-    // 保持する(confidenceSummary.exit等との整合を保つため)。
-    // 改札＝出口のときは改札の信頼度を出口欄に使う(確認不能にしない)。
     confidence:
       gateExitRelation.kind === "gate_equals_exit"
         ? combinedFacilityConfidence(gateFacilities.map((f) => f.confidence))
@@ -672,13 +541,8 @@ export async function buildTransferAndExitSegments(
     warnings: [],
   };
 
-  // 方角(◯◯側)を出口名の代用にしない。実際の出口名を確認できなければ
-  // 「確認できません」と明示する。alternatives時は「A / B(いずれか)」と表示する。
-  // 改札＝出口の recommendedExit は改札固有名ではなく「この改札が出口です」。
   const recommendedExit = exitPresentation.recommendedExit;
 
-  // 統合生成使用時はrecommendationを常にtier: "exact"として組み立てているため
-  // (上記参照)、この判定は自動的にfalseになる。
   const hasApproximateGuidance = recommendation.tier === "approximate";
   const hasAlternativesGuidance = facilityRecommendation.state === "alternatives";
 
@@ -727,9 +591,6 @@ export async function buildTransferAndExitSegments(
   };
 }
 
-/**
- * 情報単位ごとの confidence をまとめる(searchRouteGuide の集約ロジックをそのまま抽出)。
- */
 export function computeConfidenceSummary(
   trainSegments: RouteSegment[],
   facilities: FacilitiesBuildSuccess,
@@ -759,9 +620,6 @@ export function computeConfidenceSummary(
   };
 }
 
-/**
- * 見出し用の案内文言を組み立てる(searchRouteGuide の文言組み立てロジックをそのまま抽出)。
- */
 export function computeKeyInstruction(
   trainSegments: RouteSegment[],
   facilities: FacilitiesBuildSuccess
@@ -783,8 +641,6 @@ export function computeKeyInstruction(
     directionLabel: facilities.approximateDirectionLabel,
   });
 
-  // 改札・出口は具体的な名称が確認できた場合のみ名指しする。方角は
-  // 改札名・出口名の代わりには使わず、exitPresentation が推奨方向を付記する。
   const keyInstructionParts = [
     firstBoarding?.boardingPosition
       ? `${boardingStation}${firstBoarding.boardingPosition.carNumber}号車付近に乗車`
@@ -796,12 +652,6 @@ export function computeKeyInstruction(
   return { text: keyInstructionParts.join("、") + "。" };
 }
 
-/**
- * 経路検索全体をまとめて実行するラッパー。POST API(/api/routes/search)から
- * 引き続き利用される(挙動不変)。ストリーミング表示を行う /routes/result では
- * 代わりに resolveRouteCandidate / buildTrainSegments / buildTransferAndExitSegments を
- * 個別に呼び出す。
- */
 export async function searchRouteGuide(
   input: RouteSearchInput,
   deps: RouteSearchDeps
@@ -871,9 +721,6 @@ export async function searchRouteGuide(
         recommendedExit: facilitiesOutcome.result.recommendedExit,
         estimatedDurationMinutes: candidateResult.estimatedDurationMinutes,
         transferCount: candidateResult.transferCount,
-        // 到着駅座標と目的地座標からの直線距離(近似値)。目的地がstation由来で
-        // destinationCoordinatesが無い場合はnullのまま(既存の「座標が無ければ
-        // 比較・案内をスキップする」パターンに倣う)。
         walkingDistanceMeters: approximateWalkingDistanceMeters(
           candidateResult.arrivalStationCoordinates,
           input.destinationCoordinates
@@ -881,8 +728,6 @@ export async function searchRouteGuide(
       },
       keyInstruction,
       segments,
-      // buildTransferAndExitSegments内で既に1度だけ生成済み(AI呼び出しの
-      // 重複防止のため、ここでは再生成せずそのまま使う)。
       arrivalGuide: facilitiesOutcome.result.arrivalGuide,
       confidenceSummary,
       warnings: candidateResult.routeWarnings,
@@ -924,14 +769,7 @@ interface SortStage<T> {
   tieThreshold: number;
 }
 
-/**
- * 複数の SortStage を優先順位順に適用して並び替える。各段でkeyがnullを
- * 返す候補が1つでもあれば、その段の判定は比較不能としてスキップし
- * (既存の「座標が無ければ比較をスキップする」パターンに倣う)、元の
- * 相対順序を保ったまま次の段に進む。全ての段で同着のまま決着しなかった
- * 候補は、Array.prototype.sortがES2019以降安定ソートであることを利用し、
- * 元の配列順序を維持する。
- */
+/** key が null の候補が1つでもある段は、比較できないので飛ばす。 */
 function sortByStages<T>(items: T[], stages: SortStage<T>[]): T[] {
   if (stages.length === 0 || items.length <= 1) return items;
 
@@ -963,10 +801,6 @@ function sortByStages<T>(items: T[], stages: SortStage<T>[]): T[] {
   return result;
 }
 
-/**
- * 徒歩距離(近似)の比較キーを作る。destinationCoordinatesが無い、または
- * 候補が到着駅座標を持たない場合はnull(比較不能、この段をスキップ)を返す。
- */
 function makeWalkingDistanceKey<T extends RouteCandidateLike>(
   destinationCoordinates: Coordinates | null
 ): (item: T) => number | null {
@@ -974,15 +808,6 @@ function makeWalkingDistanceKey<T extends RouteCandidateLike>(
     approximateWalkingDistanceMeters(item.arrivalStationCoordinates, destinationCoordinates);
 }
 
-/**
- * 経路候補をモードに応じた多段タイブレークで並び替える。
- * - fastest: 所要時間 → 乗換回数 → 徒歩距離(近似)
- * - easy/accessible: 乗換回数 → 所要時間 → 徒歩距離(近似)
- * 所要時間の段は DURATION_TIE_THRESHOLD_MINUTES 以内の差を「同程度」として
- * 決着させないため、所要時間が同程度なグループ内は実質的に次のタイブレーク
- * (徒歩距離、または乗換回数)で決まる。徒歩距離はarrivalStationCoordinates/
- * destinationCoordinatesのいずれかが無い候補では比較をスキップする。
- */
 export function sortCandidatesByMode<T extends RouteCandidateLike>(
   candidates: T[],
   mode: RouteMode,
@@ -1005,8 +830,5 @@ export function sortCandidatesByMode<T extends RouteCandidateLike>(
     return sortByStages(candidates, [durationStage, transferCountStage, walkingDistanceStage]);
   }
 
-  // easy/accessible: 乗換回数の少なさを優先(段差回避の判断は上位の facility
-  // チェックで行う)。乗換回数が同じ場合は所要時間、それも同程度なら
-  // 徒歩距離(近似)で決着させる。
   return sortByStages(candidates, [transferCountStage, durationStage, walkingDistanceStage]);
 }

@@ -25,7 +25,6 @@ export function bearingDifferenceDegrees(bearingA: number, bearingB: number): nu
   return diff > 180 ? 360 - diff : diff;
 }
 
-/** 方位角を8方位の日本語ラベルに変換する。 */
 export function compassLabel(bearing: number): string {
   const normalized = ((bearing % 360) + 360) % 360;
   const index = Math.round(normalized / COMPASS_SECTOR_DEGREES) % COMPASS_LABELS.length;

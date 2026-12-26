@@ -19,7 +19,6 @@ export function getTurnstileSecret(): string | null {
   return process.env.TURNSTILE_SECRET_KEY || null;
 }
 
-/** Gemini に届く処理の前に、Cloudflare Turnstile のトークンをサーバー側で確かめる。 */
 export async function verifyTurnstileToken(token: unknown, ip: string): Promise<TurnstileVerdict> {
   if (!isDeployedOnVercel()) return "passed";
 

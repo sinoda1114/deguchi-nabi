@@ -73,12 +73,6 @@ describe("buildHomeStationOriginChoice", () => {
 });
 
 describe("repairStaleOriginChoice", () => {
-  // 修正前バージョンでは、未ログイン時でも { type: "home_station" } を
-  // sessionStorageの下書き(search-form-persistence)に保存していたため、
-  // 過去に保存された壊れた下書きがページ再訪問時にそのまま復元され、
-  // 修正後もエラーが再発する不具合があった。この関数はページロード時に
-  // 毎回そのような壊れた状態を検出し、安全な形へ補正する。
-
   test("ログイン中は何もしない(既存のoriginをそのまま返す)", () => {
     const origin: OriginChoice = { type: "home_station", label: "渋谷駅" };
     const user: User = {

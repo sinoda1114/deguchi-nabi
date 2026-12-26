@@ -17,20 +17,9 @@ interface RouteOverviewCardProps {
    * Suspense で包む。目的地座標が無いときは null。
    */
   walkingLineNode: ReactNode;
-  /**
-   * 号車・出口・乗換回数の概要部分。号車・改札・出口情報の
-   * 解決を待つ必要があるため、呼び出し元(page.tsx)が
-   * <Suspense><RouteOverviewContent .../></Suspense> を渡す。
-   */
   overviewContentNode: ReactNode;
 }
 
-/**
- * 画面最上部のサマリーカード。旧KeyInstructionCard(文章での案内)と
- * 旧RouteSummaryCard(表形式の詳細)を統合し、号車・出口という
- * 「一番重要な情報」を画面最上部で一番大きく表示する
- * (歩きながら3秒で理解できることを優先するとのフィードバックに基づく)。
- */
 export function RouteOverviewCard({
   mode,
   routeId,

@@ -8,7 +8,6 @@ const ALWAYS_FAIL_SECRET = "2x0000000000000000000000000000000AA";
 const ORIGINAL_ENV = { ...process.env };
 const originalFetch = global.fetch;
 
-/** siteverify の振る舞いをテスト用秘密鍵どおりに再現する。 */
 function emulateSiteverify() {
   const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
     const form = new URLSearchParams(init.body as URLSearchParams);

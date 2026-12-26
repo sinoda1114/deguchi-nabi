@@ -4,20 +4,7 @@ import { memberApi } from "@/lib/auth/member-api";
 import { getSessionUser } from "@/lib/auth/session";
 import { checkJevHealth } from "@/lib/integrations/jev/JevClient";
 
-/**
- * TypeSafe System One (JEV) 疎通確認エンドポイント
- *
- * JEV_API_KEYがVercel環境変数に設定されているかを確認し、
- * TypeSafe System Oneとの疎通をテストする。
- *
- * 呼ぶたびに外部の JEV へ問い合わせるため、管理者だけが使える。
- *
- * レスポンス:
- * - 200 { ok: true } - 正常に疎通確認完了
- * - 403 - 管理者ではない
- * - 503 { ok: false, reason: "missing_key" } - JEV_API_KEYが未設定
- * - 502 { ok: false, reason: "upstream_error" | "timeout" } - 上流エラーまたはタイムアウト
- */
+/** 呼ぶたびに外部の JEV へ問い合わせるため、管理者だけが使える。 */
 export const GET = memberApi(async () => {
   if (!isAdminUser(await getSessionUser())) {
     return NextResponse.json({ error: "権限がありません" }, { status: 403 });

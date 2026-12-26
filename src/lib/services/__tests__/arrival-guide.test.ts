@@ -457,7 +457,6 @@ describe("buildArrivalGuide", () => {
       { getArrivalGuideNarrativeSteps }
     );
 
-    // gate/exitがai_inferredのため、従来ロジックならナラティブ生成は呼ばれない。
     expect(getArrivalGuideNarrativeSteps).not.toHaveBeenCalled();
   });
 });

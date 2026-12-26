@@ -48,7 +48,6 @@ export interface NamedFacility {
 export interface FacilityPair<F extends { name: string } = NamedFacility> {
   gate: F | null;
   exit: F | null;
-  /** この組を選んだ理由(任意)。confirmed状態の案内文言に使う。 */
   reason: string | null;
   /** 改札と出口を別々の情報源から得ていて、つながりを確認できていないとき true。 */
   connectionUnverified?: boolean;
@@ -59,22 +58,14 @@ export type FacilityRecommendation<F extends { name: string } = NamedFacility> =
   | { state: "alternatives"; pairs: FacilityPair<F>[] }
   | { state: "unavailable"; reason: string };
 
-/**
- * 候補が多すぎる(絞り込めていない)場合はunavailableへ格下げする閾値。
- * 3件までは「複数の妥当な選択肢」として提示できるが、4件以上は情報源が
- * 弱く実質的に絞り込めていないとみなす。
- */
+/** 4件以上は情報源が弱く、絞り込めていないとみなす。 */
 const MAX_ALTERNATIVES = 3;
 
 function pairKey<F extends { name: string }>(pair: FacilityPair<F>): string {
   return `${pair.gate?.name ?? ""}::${pair.exit?.name ?? ""}`;
 }
 
-/**
- * gate名・exit名の組が完全に一致するpairを重複排除する(/ai-review指摘、
- * Codex: モデルが同一候補を配列内で2回返しただけで、実際には1択なのに
- * alternatives(複数候補)と誤判定されてしまう問題への対応)。
- */
+/** モデルが同じ候補を2回返しただけで alternatives になるのを防ぐ。 */
 function dedupePairs<F extends { name: string }>(pairs: FacilityPair<F>[]): FacilityPair<F>[] {
   const seen = new Set<string>();
   const result: FacilityPair<F>[] = [];
@@ -87,11 +78,6 @@ function dedupePairs<F extends { name: string }>(pairs: FacilityPair<F>[]): Faci
   return result;
 }
 
-/**
- * pair配列から3状態を判定する。gate・exitともにnullのpair(抽出時に
- * 逐語一致検証で両方棄却された等)は無効として除外し、さらに完全一致する
- * 重複pairを除いてから件数判定する(dedupePairs参照)。
- */
 export function classifyFacilityRecommendation<F extends { name: string }>(
   pairs: FacilityPair<F>[]
 ): FacilityRecommendation<F> {
@@ -129,20 +115,11 @@ export function isGateExitConnectionUnverified<F extends { name: string }>(
 
 const uniqueChosenGateBrand = Symbol("UniqueChosenGate");
 
-/**
- * 改札が名前重複排除後ちょうど1つに定まったときだけ存在する。
- * uniqueChosenGateOf 以外からは作れない。
- */
 export type UniqueChosenGate = {
   readonly [uniqueChosenGateBrand]: true;
   readonly name: string;
 };
 
-/**
- * recommendation の gate 候補が1件ならその名前を返す。
- * 0件・2件以上（改札が複数の alternatives）は null。
- * 出口だけ複数で改札名が1つのときは成功する。
- */
 export function uniqueChosenGateOf(
   recommendation: FacilityRecommendation
 ): UniqueChosenGate | null {
@@ -151,17 +128,7 @@ export function uniqueChosenGateOf(
   return { [uniqueChosenGateBrand]: true, name: gates[0].name };
 }
 
-/**
- * 3状態から、実際に案内可能な施設(NamedFacility等)の配列を取り出す共有処理。
- * confirmedなら0〜1件、alternativesなら2〜3件、unavailableなら0件になる。
- * route-search.ts(セグメント・サマリー組み立て)・arrival-guide.ts(GuideStep
- * 組み立て)の両方から、gate/exitそれぞれに対して同じロジックで使う。
- *
- * 名前で重複排除する(/ai-review指摘、Codex: 「改札A+出口X」「改札A+出口Y」の
- * ように出口だけ異なる2つのpairがある場合、gate側だけを取り出すと同じ改札名が
- * 2件並び、UIに「改札A / 改札A」のように誤って複数候補表示されてしまう問題
- * への対応。gate自体は実質1択なので、名前基準で1件にまとめる)。
- */
+/** 出口だけ違う組から改札を取り出すと同じ名前が並ぶため、名前で重複を除く。 */
 export function facilityCandidatesOf<F extends { name: string }>(
   recommendation: FacilityRecommendation<F>,
   pick: (pair: FacilityPair<F>) => F | null

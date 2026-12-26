@@ -1,25 +1,14 @@
 import { JsonKvStore } from "./json-kv-store";
 import { TursoKvStore } from "./turso-kv-store";
 
-/**
- * KVキャッシュの1エントリ。value は任意のJSON、verifiedAt/expiresAt はISO8601。
- *
- * このストア層はexpiresAtを保存・返却するだけで、期限切れをmiss扱いにはしない
- * (/ai-review指摘、Low)。期限切れでも古い値を即返しつつ裏で再生成する
- * stale-while-revalidate(PR3で実装予定)を呼び出し側が行うための設計。
- * ストア層でmiss扱いにすると、PR3で「古い値を即返す」ことができなくなる。
- */
+/** 期限切れでも miss にせずに返す。扱いは呼び出し側が決める。 */
 export interface KvEntry<T> {
   value: T;
   verifiedAt: string;
   expiresAt: string | null;
 }
 
-/**
- * AIキャッシュ(改札・出口・号車・経路)の汎用KVストア。
- * collection でドメインを分け、key で個別レコードを引く。
- * 実装は Turso(本番) または ローカルJSON(開発・フォールバック)。
- */
+/** 消えても作り直せるデータの置き場所。今は駅の検索結果だけを保存する。 */
 export interface KvCacheStore {
   get<T>(collection: string, key: string): Promise<KvEntry<T> | null>;
   set<T>(

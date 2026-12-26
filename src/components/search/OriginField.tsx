@@ -20,10 +20,6 @@ interface OriginFieldProps {
   homeStation: Station | null;
   value: OriginChoice | null;
   onChange: (choice: OriginChoice | null) => void;
-  /**
-   * 未ログイン時のデフォルト出発駅(この端末にlocalStorage保存)。ログイン時のhomeStationと
-   * 実質的に同じ役割を果たす。SearchForm側で一元管理し、propsとして受け取る。
-   */
   localDefaultStation: Station | null;
   onSetLocalDefaultStation: (station: Station) => void;
 }
@@ -47,8 +43,6 @@ export function OriginField({
   const [nearby, setNearby] = useState<Station[]>([]);
   const [showAllNearby, setShowAllNearby] = useState(false);
 
-  // ログイン中はサーバーに登録された最寄り駅、未ログイン中はこの端末に保存した
-  // デフォルト駅を、実質的に同じ役割(出発地のワンタップ選択肢)として扱う。
   const effectiveHomeStation = user ? homeStation : localDefaultStation;
 
   async function handleUseCurrentLocation() {

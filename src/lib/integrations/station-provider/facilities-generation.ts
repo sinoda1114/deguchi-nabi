@@ -52,7 +52,6 @@ export async function generateStationFacilitiesDispatch(
 
   if (backend === "serper") {
     if (serperApiKey) {
-      // JINA_API_KEY は任意。未設定でも Jina Reader は動くため null 許容で渡す。
       const jinaApiKey = process.env.JINA_API_KEY ?? null;
       return searchStationFacilitiesViaPipeline(
         { serperApiKey, jinaApiKey, geminiApiKey: apiKey },

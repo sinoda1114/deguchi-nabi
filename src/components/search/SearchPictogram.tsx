@@ -12,7 +12,6 @@ export type SearchPictogramType =
 interface SearchPictogramProps {
   type: SearchPictogramType;
   className?: string;
-  /** "favorite"タイプの塗りつぶし有無(登録済み/未登録の状態表示に使う)。デフォルトtrue。 */
   filled?: boolean;
 }
 

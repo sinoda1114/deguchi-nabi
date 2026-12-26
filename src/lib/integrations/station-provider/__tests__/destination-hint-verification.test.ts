@@ -3,10 +3,9 @@ import { generateStationFacilities } from "../ai-generation";
 import { scoreFacilities } from "@/lib/eval/facilities-score";
 
 /**
- * destinationHint機能の検証ゲート(/plans/sunny-munching-lovelace.md参照)。
+ * destinationHint機能の検証ゲート。
  *
- * 本番同一構成(generateStationFacilitiesを直接呼ぶ。AiStationAdapterの
- * JSONファイルキャッシュ・レートリミッタは経由しない)で
+ * 本番同一構成(generateStationFacilitiesを直接呼ぶ)で
  * 実際のGemini APIに対して、目的地ヒント有り/無しの生成結果を比較する。
  * DESTINATION_HINT_ENABLEDフラグの値には依存しない(ここでは常に
  * generateStationFacilitiesへ直接destinationHintを渡す)。
@@ -23,11 +22,6 @@ import { scoreFacilities } from "@/lib/eval/facilities-score";
  * 上げるためN=6に拡張した)。
  * Gemini出力は非決定的なため、境界的な結果になった場合は2回実行して
  * 安定側を採用する運用を推奨する。
- *
- * 全ペアを1つのtest内で直列実行するため、タイムアウトは
- * 6ペア×2条件×最大70秒(検索55秒+抽出15秒)=最大840秒を
- * 余裕を持って超える値にする必要がある(1ペア分の想定で300秒にしていたのは
- * 実装ミス。実行前のレビューで発覚)。
  */
 
 const VERIFICATION_TIMEOUT_MS = 1_200_000;
@@ -84,10 +78,6 @@ const VERIFICATION_PAIRS: VerificationPair[] = [
     destinationHint: "ヨドバシAkiba",
   },
 ];
-
-// scoreFacilities(ペアスコア = S1(有効facility総数) + S2(gate≧1かつexit≧1なら10点) +
-// S3(medium confidenceの件数))は、facilities-backend-eval.test.tsと共通利用する
-// ため src/lib/eval/facilities-score.ts へ切り出した(ロジックの二重管理防止)。
 
 // CI環境変数にRUN_HINT_VERIFICATION/GEMINI_API_KEYが将来的に設定されて
 // しまった場合でも、CI上では絶対に実API呼び出しを走らせない多層防御

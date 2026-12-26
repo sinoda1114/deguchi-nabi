@@ -10,16 +10,13 @@
 export interface SearchSourceCandidate {
   url: string;
   title: string;
-  /** ISO8601形式の発行日時。取得できない場合は null。 */
   publishedAt: string | null;
 }
 
 export interface ScoredSearchSource {
   candidate: SearchSourceCandidate;
   score: number;
-  /** スコアリング根拠(日本語の説明文)。UI/ログでそのまま表示できる粒度にする。 */
   reasons: string[];
-  /** 公式ドメイン判定結果。source-confidence.ts が複数ソース照合に使う。 */
   isOfficialDomain: boolean;
 }
 
@@ -34,8 +31,6 @@ export const OFFICIAL_DOMAIN_PATTERNS: RegExp[] = [
   /(^|\.)jreast\.co\.jp$/i,
   /(^|\.)tokyometro\.jp$/i,
   /(^|\.)jrtc\.co\.jp$/i,
-  // 主要私鉄・地下鉄・JR各社の公式ドメイン(PR5で追加。Serper検索パイプラインが
-  // 全国の駅を対象にするため、公式一次資料を確実に高スコア化できるよう拡張)。
   /(^|\.)tokyu\.co\.jp$/i,
   /(^|\.)odakyu\.jp$/i,
   /(^|\.)keio\.co\.jp$/i,
@@ -100,7 +95,6 @@ export const AGGREGATOR_DOMAIN_PATTERNS: RegExp[] = [
   /(^|\.)ozmall\.co\.jp$/i,
 ];
 
-/** タイトルに含まれると「駅の出口・構内案内に関連している」とみなす語。 */
 const RELEVANT_TITLE_KEYWORDS = [
   "構内図",
   "出口案内",
@@ -125,7 +119,6 @@ const LOW_QUALITY_DOMAIN_PENALTY = -2;
  */
 const DESTINATION_LIKELY_OFFICIAL_SCORE = 2;
 
-/** 発行日がこの年数以内なら「新しい」とみなす。 */
 const RECENT_THRESHOLD_YEARS = 2;
 
 function safeParseUrl(url: string): URL | null {
@@ -136,19 +129,10 @@ function safeParseUrl(url: string): URL | null {
   }
 }
 
-/**
- * URLからホスト名を取り出す。パース失敗時は空文字。
- * source-confidence.ts が「独立したドメインの件数」を数える際に使う
- * (同一ドメインの重複ページを別々の独立ソースとして数えないため)。
- */
 export function extractHostname(url: string): string {
   return safeParseUrl(url)?.hostname ?? "";
 }
 
-/**
- * ホスト名が公式ドメインパターンに一致するか判定する。
- * URLパース失敗時は呼び出し側で false 扱いになるよう、hostname文字列のみを受け取る。
- */
 export function isOfficialDomain(hostname: string): boolean {
   return OFFICIAL_DOMAIN_PATTERNS.some((pattern) => pattern.test(hostname));
 }
@@ -157,7 +141,6 @@ export function isLowQualityDomain(hostname: string): boolean {
   return LOW_QUALITY_DOMAIN_PATTERNS.some((pattern) => pattern.test(hostname));
 }
 
-/** ホスト名が既知のグルメ/地図/SNS等の第三者ポータルドメインに一致するか判定する。 */
 export function isAggregatorDomain(hostname: string): boolean {
   return AGGREGATOR_DOMAIN_PATTERNS.some((pattern) => pattern.test(hostname));
 }
@@ -185,15 +168,8 @@ function isRecent(publishedAt: string | null, now: Date): boolean {
 
 export interface ScoreSearchSourceOptions {
   /**
-   * true の場合、公式ドメインリスト・低品質ドメインリスト・アグリゲーター
-   * (グルメ/地図/SNS等の第三者ポータル)ドメインリストのいずれにも該当しない
-   * ドメインを「目的地の公式サイトの可能性が高い」とみなして加点する。
-   * 目的地(飲食店等の一般ビジネス)の公式ドメインは個別列挙が非現実的なため、
-   * 消去法での近似判定として使う。
-   *
-   * 既定は false。facilities-search-pipeline.ts (駅設備検索、鉄道会社の公式
-   * ドメインのみを対象とする既存設計)の挙動には一切影響しない
-   * (destination-exit-search-pipeline.ts のみが true を渡す)。
+   * 既知の第三者サイトでないドメインを、目的地の公式サイトとみなして加点する。
+   * 店舗などの公式ドメインは列挙できないため。今これを true にする呼び出しは無い。
    */
   treatNonAggregatorAsLikelyOfficial?: boolean;
 }

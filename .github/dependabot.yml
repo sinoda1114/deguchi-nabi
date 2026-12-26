@@ -10,9 +10,7 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
-    # 1 度に開く更新 PR の上限（レビュー負荷の抑制）。
     open-pull-requests-limit: 10
-    # PR タイトルに付与する接頭辞（コミット履歴の見通し向上）。
     commit-message:
       prefix: "deps"
     # 版を合わせて上げる必要がある依存は 1 つの PR にまとめる。片方だけ上がると CI が必ず失敗する。

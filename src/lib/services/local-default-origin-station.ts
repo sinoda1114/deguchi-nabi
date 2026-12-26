@@ -20,7 +20,6 @@ function isValidStation(value: unknown): value is Station {
   );
 }
 
-/** 未ログイン時のデフォルト出発駅(単一)をlocalStorageから読み出す。SSR実行時・未設定時はnullを返す。 */
 export function getLocalDefaultOriginStation(): Station | null {
   if (!isBrowser()) return null;
   try {
@@ -34,7 +33,6 @@ export function getLocalDefaultOriginStation(): Station | null {
   }
 }
 
-/** デフォルト出発駅を設定する(単一スロット、既存の設定は上書きされる)。 */
 export function setLocalDefaultOriginStation(station: Station): boolean {
   if (!isBrowser()) return false;
   try {

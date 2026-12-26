@@ -1,12 +1,4 @@
-/**
- * EVAL_STATION_LIMIT環境変数を検証し、評価対象の駅数を確定する。
- *
- * 未検証のまま`Number()`+`slice(0, limit)`すると、不正値
- * (数値でない文字列・0・負数)が`NaN`や`0`になり、`slice(0, NaN)`は
- * 空配列を返す。0駅で評価すると全ての合計が0のままexpectを通過してしまい、
- * 「評価をスキップしているのに合格した」ように見えてしまう
- * (/ai-review指摘、Medium)。ここで明示的に検証し、不正値は例外にする。
- */
+/** 不正な値のまま slice すると、0駅で評価して必ず合格するため、例外にする。 */
 export function resolveEvalStationLimit(
   raw: string | undefined,
   datasetLength: number

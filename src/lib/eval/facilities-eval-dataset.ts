@@ -12,12 +12,10 @@ export interface EvalPair {
   stationName: string;
   operator: string;
   lines: string[];
-  /** nullなら駅そのものが目的地(hint無し)。駅全体の改札・出口生成を評価する。 */
   destinationHint: string | null;
 }
 
 export const FACILITIES_EVAL_DATASET: EvalPair[] = [
-  // --- destinationHint有り(10駅) ---
   {
     label: "横浜駅(横浜市営地下鉄ブルーライン)/ kawara CAFE＆DINING 横浜店",
     stationName: "横浜駅",
@@ -89,7 +87,6 @@ export const FACILITIES_EVAL_DATASET: EvalPair[] = [
     destinationHint: "博多阪急",
   },
 
-  // --- destinationHint無し(10駅、駅全体の改札・出口生成を評価) ---
   {
     label: "立川駅(JR東日本)",
     stationName: "立川駅",

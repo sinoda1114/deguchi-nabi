@@ -8,7 +8,6 @@ import { SegmentDetail } from "./SegmentDetail";
 
 interface RouteDiagramProps {
   segments: RouteSegment[];
-  /** 出口ステップカードの直下に置く Maps リンク。 */
   exitMapsLink?: ReactNode;
 }
 
@@ -25,12 +24,7 @@ const SEGMENT_ACCENT: Record<RouteSegmentType, string> = {
   exit: "var(--accent)",
 };
 
-/**
- * SEGMENT_ACCENTの各背景色に対して十分なコントラストを持つ前景色。
- * text-white固定だと--segment-train/--segment-transferのような明度の高い
- * 色でコントラスト不足になるため、既存デザイントークンの対応する
- * foreground変数を使う(AIレビュー指摘に基づく修正)。
- */
+/** text-white だと明度の高い背景色で読みにくくなる。 */
 const SEGMENT_FOREGROUND: Record<RouteSegmentType, string> = {
   train: "var(--segment-train-foreground)",
   transfer: "var(--segment-transfer-foreground)",

@@ -100,11 +100,7 @@ function normalizeExitName(name: string): string {
   return name.normalize("NFKC").replace(/\s+/g, "").toLowerCase();
 }
 
-/**
- * カタログ出口と OSM 出口をマージする。
- * 同名はカタログ(明示リンクあり)を優先。未知の OSM 出口は connectedGateId 無しで追加する
- * (近さだけで改札を推定しない)。
- */
+/** 近さだけで改札を推定しないよう、未知の OSM 出口は connectedGateId なしで追加する。 */
 export function mergeOsmExitsIntoCatalog(
   catalogFacilities: StationFacility[],
   osmExits: OsmExit[]

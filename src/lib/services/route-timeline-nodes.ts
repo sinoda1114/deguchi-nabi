@@ -17,11 +17,6 @@ export interface RouteTimelineNode {
   sub: string | null;
 }
 
-/**
- * GuideStepType ごとのアイコン対応。網羅的なRecordにすることで、将来
- * GuideStepTypeが増えた際にここへの追記漏れをコンパイルエラーで検知する
- * (guide-step-visibility.tsのfail-closed設計と同じ考え方)。
- */
 const GUIDE_STEP_ICON: Record<GuideStepType, RouteTimelineIcon> = {
   boarding: "train",
   alighting: "train",
@@ -83,12 +78,7 @@ export function buildRouteTimelineNodes(
     });
   });
 
-  // 具体的な出口が確認できておらず(destination_directionステップも
-  // 生成されておらず)、かつ方角のみ判明している場合だけ、方角を「推奨方向」
-  // として独立ノードで補う(出口名の代わりとしては使わない)。
-  // arrivalGuide.stepsにdestination_direction型が含まれる場合、その
-  // instructionはdestinationDirectionと同じ内容を表す不変条件があるため
-  // (domain/route.tsのArrivalGuideコメント参照)、二重表示を避ける。
+  // destination_direction のステップは同じ方角を表すため、あるときは足さない。
   const hasConfirmedExitOrDirectionStep = facilities.arrivalGuide.steps.some(
     (step) => step.type === "street_exit" || step.type === "destination_direction"
   );

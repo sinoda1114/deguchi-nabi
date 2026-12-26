@@ -40,21 +40,10 @@ export type ResolvedOriginDestination =
       originLabel: string;
       destinationStationId: string;
       destinationLabel: string;
-      /**
-       * 目的地座標(place由来のみ)。station由来(駅自体が目的地)は
-       * 座標最適化が不要なため null。目的地に応じた出口選定
-       * (docs/04_EXIT_SELECTION_DESIGN.md)に使う。
-       */
       destinationCoordinates: Coordinates | null;
     }
   | { ok: false; status: number; error: string };
 
-/**
- * origin/destination の入力(home_station/station/place)から stationId・表示ラベルを解決する。
- * resolveAndSearchRoute(POST API用ラッパー)と /routes/result の page.tsx の両方から
- * 直接呼び出せるよう、deps を注入可能にしている(page.tsx はストリーミング表示のため
- * この結果を先に確定させ、経路本体の解決は別途 resolveRouteCandidate 等に委ねる)。
- */
 export async function resolveOriginDestination(
   input: OriginDestinationRequest,
   sessionUser: User | null,

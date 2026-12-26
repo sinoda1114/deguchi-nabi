@@ -1,13 +1,6 @@
 import type { KvCacheStore, KvEntry } from "./kv-cache-store";
 import { readCollection, writeCollection } from "./json-file-store";
 
-/**
- * ローカルJSON実装(開発・段階導入・Turso未設定時のフォールバック)。
- * json-file-store(同期API)を内部で使い、collection ごとに `kv-<collection>` という
- * ファイル名で `JsonKvRow` の配列として保存する。
- * KvCacheStore は async だが、内部実装は同期I/Oを async でラップしているだけ。
- */
-
 interface JsonKvRow {
   key: string;
   value_json: string;
@@ -70,7 +63,6 @@ export class JsonKvStore implements KvCacheStore {
       const rows = new Map(readCollection<JsonKvRow>(name).map((row) => [row.key, row]));
       const now = new Date().toISOString();
       for (const { key, value } of entries) {
-        // created_at は初回のみ保持する(上書き更新では既存値を引き継ぐ)。
         const createdAt = rows.get(key)?.createdAt ?? now;
         rows.delete(key);
         rows.set(key, {

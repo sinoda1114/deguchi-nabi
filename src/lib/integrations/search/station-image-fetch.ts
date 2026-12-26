@@ -11,9 +11,7 @@ import { Agent, fetch as undiciFetch, type Dispatcher } from "undici";
  * オピニオンを踏まえて強化):
  * - http/https以外のスキームは拒否(file://等へのSSRF対策)
  * - ホスト名解決をundiciのAgentの`connect.lookup`フックで検証する
- *   (loopback/link-local(クラウドメタデータ169.254.169.254含む)/
- *   プライベートIP(v4: 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16、
- *   v6: ::1, fc00::/7, fe80::/10)を拒否)。
+ *   (内部ネットワークや予約済みの範囲を拒否。一覧は PRIVATE_BLOCK_LIST)。
  *
  *   重要: 事前に別途DNS解決してチェックしてから通常のfetchを呼ぶ実装では、
  *   検証時の名前解決と実際の接続時の名前解決が別々のタイミングで行われ、
@@ -40,7 +38,7 @@ import { Agent, fetch as undiciFetch, type Dispatcher } from "undici";
  */
 
 const REQUEST_TIMEOUT_MS = 8_000;
-const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10MB
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
 /**
  * Gemini Visionのinline_dataがサポートする画像MIMEタイプ。公式サポートは
@@ -161,7 +159,7 @@ function isBlockedIpLiteralUrl(url: string): boolean {
   // net.isIP()に渡す前に取り除く(ブラケット付きのままだとIPと認識されない)。
   const hostname = new URL(url).hostname.replace(/^\[|\]$/g, "");
   const family = isIP(hostname);
-  if (family === 0) return false; // IPリテラルではない(通常のホスト名)
+  if (family === 0) return false;
   return isPrivateOrReservedIp(hostname, family);
 }
 
@@ -223,7 +221,6 @@ export function createSsrfSafeLookup() {
   };
 }
 
-/** 宣言されたContent-Typeとマジックバイトから検出した実体の画像形式が一致するか確認する。 */
 function detectMimeTypeFromMagicBytes(bytes: Uint8Array): string | null {
   for (const [mime, check] of MAGIC_BYTE_CHECKERS) {
     if (check(bytes)) return mime;
@@ -231,11 +228,7 @@ function detectMimeTypeFromMagicBytes(bytes: Uint8Array): string | null {
   return null;
 }
 
-/**
- * レスポンスbodyをストリームとして読み、累計サイズが上限を超えた時点で
- * 読み取りを打ち切る。Content-Lengthが無い/偽装されている場合でも、
- * 実際に読んだバイト数で上限を強制できる(/ai-review指摘、High)。
- */
+/** Content-Length が無いか偽装されていても、実際に読んだ量で打ち切る。 */
 async function readBodyWithLimit(
   res: Awaited<ReturnType<typeof undiciFetch>>,
   maxBytes: number
@@ -281,8 +274,6 @@ export async function fetchImageAsInlineData(url: string): Promise<FetchedImage 
   if (!isFetchableUrl(url)) return null;
   if (isBlockedIpLiteralUrl(url)) return null;
 
-  // SSRF対策: undiciのAgentごとにconnect.lookupフックを設定し、実際のTCP接続に
-  // 使われる名前解決そのものでプライベートIPを拒否する(TOCTOU対策、上記コメント参照)。
   const agent = new Agent({ connect: { lookup: createSsrfSafeLookup() } });
 
   try {

@@ -17,7 +17,6 @@ vi.mock("@/lib/integrations/ai/GeminiClient", () => ({
 
 const KEYS = { serperApiKey: "serper", jinaApiKey: "jina", geminiApiKey: "gemini" };
 
-// 公式ドメイン2件(jreast/tokyometro)+関連語ありでscore>0になる検索結果。
 const OFFICIAL_RESULTS = [
   {
     title: "渋谷駅 構内図",
@@ -133,9 +132,7 @@ describe("searchStationFacilitiesViaPipeline", () => {
     );
 
     const conf = result[0].confidence;
-    // ai_inferredの上限mediumへキャップされる(公式2件でraw high → medium)
     expect(conf.level).toBe("medium");
-    // 採用ソース数(公式2件)が sourceCount に入る
     expect(conf.sourceCount).toBe(2);
     expect(conf.verifiedAt).not.toBeNull();
     expect(conf.expiresAt).not.toBeNull();

@@ -12,52 +12,36 @@ import { TypeSafeClient, noul } from "@typesafe-ai/sdk";
 import type { FacilityRecommendation } from "@/lib/domain/facility-recommendation";
 import type { RawNamedFacility, SingleCallNavigatorGuide } from "./single-call-navigator";
 
-/** JEV判定結果（retry が必要かどうか） */
 export interface JevRetryGateDecision {
   shouldRetry: boolean;
-  /** JEVによる判定理由（デバッグ用） */
   reason?: string;
 }
 
-/** JEV経路一貫性判定結果 */
 export interface JevRouteConsistencyDecision {
   isConsistent: boolean;
-  /** JEVによる判定理由（デバッグ用） */
   reason?: string;
 }
 
-/** JEV Facility完全性判定結果（Phase 2-C） */
 export interface JevFacilityCompletenessDecision {
-  /** gate・exitが両方揃っているか（または片方で十分か） */
   isComplete: boolean;
-  /** 不足しているフィールド */
   missingFields: Array<"gate" | "exit">;
-  /** retryで改善する見込みがあるか */
   shouldRetry: boolean;
-  /** JEVによる判定理由（デバッグ用） */
   reason?: string;
 }
 
-/** JEV 候補選択判定結果（Phase 2-B） */
 export interface JevCandidateSelectionDecision {
   /** 選択された候補のindex（0-based）。最高点が並んだら null */
   selectedIndex: number | null;
-  /** 選択理由（デバッグ用） */
   reason?: string;
 }
 
-/** JEVクライアント設定 */
 interface JevClientConfig {
   apiKey: string;
-  /** タイムアウト（ミリ秒）、デフォルト1000ms */
   timeoutMs?: number;
 }
 
 const DEFAULT_TIMEOUT_MS = 1000;
 
-/**
- * エラーメッセージを安全に文字列化（シークレット漏洩防止）
- */
 function safeErrorMessage(e: unknown): string {
   if (e instanceof Error) {
     return e.message;
@@ -65,22 +49,7 @@ function safeErrorMessage(e: unknown): string {
   return String(e);
 }
 
-/**
- * JEVを使ってretry gateを判定する。
- * 
- * Phase 1の目標:
- * - 機械的な"unavailable"判定（件数ルールのみ）を意味的判定へ改善
- * - リトライ率30%→15%削減で3-4秒短縮
- * 
- * 判定基準:
- * - unavailableでも情報が実質的に有用ならfalse（retry不要）
- * - 本当に情報が足りない場合のみtrue（retry実施）
- * 
- * Fail-open設計:
- * - JEV API呼び出しが失敗・タイムアウトした場合、検索全体を失敗させず
- *   shouldRetry=falseでフォールバック（retry不要と見なす）
- * - 従来のルールベース判定に戻すのはsingle-call-navigatorの責務
- */
+/** 失敗と時間切れは例外で返す。呼び出し側がルールだけの判定に戻す。 */
 export async function evaluateRetryGate(
   facility: FacilityRecommendation<RawNamedFacility>,
   config: JevClientConfig
@@ -148,13 +117,9 @@ export async function evaluateRetryGate(
         : `JEV判定: 情報十分（確信度: ${(1 - needsRetryNoul).toFixed(2)}）`,
     };
   } catch (error) {
-    // Fail-open: 任意のエラー（タイムアウト、ネットワークエラー、SDKエラー等）で
-    // 検索全体を失敗させず、呼び出し側（isFacilityUnavailable）の
-    // 従来ルールベース判定へフォールバックさせる
     const errorName = error instanceof Error ? error.name : "UnknownError";
     const errorMsg = safeErrorMessage(error);
     console.warn(`[JevClient] Retry gate evaluation failed (${errorName}): ${errorMsg}, falling back to rule-based`);
-    // 例外を再スローして、isFacilityUnavailableのcatchで従来判定（facility.state === "unavailable"）へ戻す
     throw error;
   } finally {
     clearTimeout(abortTimeoutId);
@@ -198,7 +163,6 @@ export async function evaluateRouteConsistency(
         timeout: timeoutMs,
       });
 
-      // 到着路線（末尾）を抽出
       const lastLineA = a.lines[a.lines.length - 1];
       const lastLineB = b.lines[b.lines.length - 1];
 
@@ -248,7 +212,6 @@ export async function evaluateRouteConsistency(
         : `JEV判定: 異なるルート（確信度: ${(1 - sameRouteNoul).toFixed(2)}）`,
     };
   } catch (error) {
-    // Fail-open: エラー時は例外を再スローし、呼び出し元のルールベース判定へフォールバック
     const errorName = error instanceof Error ? error.name : "UnknownError";
     const errorMsg = safeErrorMessage(error);
     console.warn(`[JevClient] Route consistency evaluation failed (${errorName}): ${errorMsg}, falling back to rule-based`);
@@ -261,36 +224,15 @@ export async function evaluateRouteConsistency(
   }
 }
 
-/**
- * Facility品質評価（Phase 2-C: exit安定化専用）。
- * 
- * **スコープ**: confirmed状態でgate/exitの片方のみの場合に特化。
- * unavailable/alternativesの判定はPhase 1（retry gate）に委ねる。
- * 
- * Phase 2-Cの目標:
- * - 「改札は取れたが出口が取れない」問題の直接改善
- * - confirmedでもgate/exitの片方のみの場合、retryで改善する見込みを評価
- * 
- * ルールベース前段フィルタ（JEV呼び出し前に高速判定）:
- * - alternatives → 十分な情報（JEV不要）
- * - confirmed + 両方あり → 完全（JEV不要）
- * - confirmed + 片方のみ → JEVで詳細判定
- * - unavailable → Phase 1に委ねる（この関数は呼ばれない）
- * 
- * Fail-open設計:
- * - JEV失敗時は例外を再スロー、Phase 1（retry gate）へフォールバック
- */
+/** unavailable は受け付けず、例外を投げる。 */
 export async function evaluateFacilityCompleteness(
   facility: FacilityRecommendation<RawNamedFacility>,
   config: JevClientConfig
 ): Promise<JevFacilityCompletenessDecision> {
-  // Phase 2-Cはconfirmed状態のgate/exit片方のみに特化
-  // unavailableの判定はPhase 1に委ねる
   if (facility.state === "unavailable") {
     throw new Error("Phase 2-C: unavailable state should be handled by Phase 1 (retry gate)");
   }
 
-  // ルールベース前段フィルタ: alternatives → 十分な情報
   if (facility.state === "alternatives") {
     return {
       isComplete: true,
@@ -300,7 +242,6 @@ export async function evaluateFacilityCompleteness(
     };
   }
 
-  // confirmed状態: gate/exitの有無を確認
   const pair = facility.pair;
   const hasGate = pair.gate !== null;
   const hasExit = pair.exit !== null;
@@ -308,7 +249,6 @@ export async function evaluateFacilityCompleteness(
   if (!hasGate) missingFields.push("gate");
   if (!hasExit) missingFields.push("exit");
 
-  // ルールベース前段フィルタ: 両方あり → 完全
   if (hasGate && hasExit) {
     return {
       isComplete: true,
@@ -318,7 +258,6 @@ export async function evaluateFacilityCompleteness(
     };
   }
 
-  // 片方のみ → JEVで詳細判定
   const timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const controller = new AbortController();
   const abortTimeoutId = setTimeout(() => controller.abort(), timeoutMs);
@@ -379,7 +318,6 @@ export async function evaluateFacilityCompleteness(
         : `JEV判定: 不完全（確信度: ${(1 - isCompleteBothNeededNoul).toFixed(2)}）`,
     };
   } catch (error) {
-    // Fail-open: エラー時は例外を再スロー、Phase 1へフォールバック
     const errorName = error instanceof Error ? error.name : "UnknownError";
     const errorMsg = safeErrorMessage(error);
     console.warn(`[JevClient] Facility completeness evaluation failed (${errorName}): ${errorMsg}, falling back to Phase 1`);
@@ -436,7 +374,6 @@ export async function selectBestFacilityPair(
         timeout: timeoutMs,
       });
 
-      // 各候補のスコアを個別に評価
       const scores: number[] = [];
       for (let i = 0; i < pairs.length; i++) {
         const pair = pairs[i];
@@ -473,7 +410,6 @@ export async function selectBestFacilityPair(
         scores.push(isBestNoul);
       }
 
-      // 最も高いスコアの候補を選択
       const best = Math.max(...scores);
       const selectedIndex = scores.indexOf(best);
       if (selectedIndex !== scores.lastIndexOf(best)) {
@@ -497,7 +433,6 @@ export async function selectBestFacilityPair(
     const result = await Promise.race([apiCallPromise, timeoutPromise]);
     return result;
   } catch (error) {
-    // Fail-open: エラー時は例外を再スロー、alternatives のまま維持
     const errorName = error instanceof Error ? error.name : "UnknownError";
     const errorMsg = safeErrorMessage(error);
     console.warn(`[JevClient] Candidate selection failed (${errorName}): ${errorMsg}, keeping alternatives`);
@@ -510,17 +445,11 @@ export async function selectBestFacilityPair(
   }
 }
 
-/**
- * JEVクライアントが利用可能かチェック
- */
 export function isJevAvailable(): boolean {
   const key = process.env.JEV_API_KEY;
   return typeof key === "string" && key.trim().length > 0;
 }
 
-/**
- * JEVクライアント設定を構築（環境変数から）
- */
 export function createJevConfig(): JevClientConfig | null {
   const apiKey = process.env.JEV_API_KEY;
   if (!apiKey) {

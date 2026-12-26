@@ -49,7 +49,6 @@ function loadTurnstile(): Promise<TurnstileApi> {
 
 interface TurnstileGateProps {
   siteKey: string;
-  /** routeSearchQueryToParams で作った検索条件のクエリ文字列。 */
   searchQuery: string;
 }
 

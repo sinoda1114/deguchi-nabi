@@ -81,7 +81,6 @@ export async function RouteResultBody({
   );
 
   if (!resolved.ok) {
-    // 駅・施設のID自体が解決できないケース(確定的な失敗)。再試行しても結果は変わらない。
     return <ResultErrorMessage message={resolved.error} />;
   }
 
@@ -110,9 +109,6 @@ export async function RouteResultBody({
   );
 
   if (!candidate.ok) {
-    // 経路探索(AI/Web検索によるルート生成を含む)の失敗。
-    // タイムアウトや一時的なAPI障害の可能性があり、生成失敗はキャッシュされない
-    // ため再試行で成功しうる。
     return <ResultErrorMessage message={candidate.reason} retryable />;
   }
 
@@ -153,8 +149,6 @@ export async function RouteResultBody({
   if (mode === "accessible") {
     const facilitiesResult = await facilitiesPromise;
     if (!facilitiesResult.ok) {
-      // 改札・出口・エレベーター情報の生成(Gemini呼び出し含む)の失敗。
-      // 生成失敗はキャッシュされないため、再試行で情報が確認できるようになる可能性がある。
       return <ResultErrorMessage message={facilitiesResult.reason} retryable />;
     }
   }
@@ -163,10 +157,7 @@ export async function RouteResultBody({
   // 検索になって断られるので残さない。
   const canReopen = !isSameStationRailRoute(resolved.originStationId, resolved.destinationStationId);
 
-  // 履歴保存は「案内として成立した経路」だけを対象にする(/api/routes/search の
-  // resolveAndSearchRoute と同じ不変条件)。easy/fastest モードは
-  // buildTransferAndExitSegments が ok:false を返すことがないため、facilities の
-  // 解決を待たずにここで保存してよい(ストリーミング表示を妨げない)。
+  // easy/fastest は施設の解決で失敗しないので、待たずに履歴へ保存する。
   if (user && canReopen) {
     try {
       await addHistoryEntry({

@@ -143,10 +143,8 @@ async function fetchAndTransformStations(url: string): Promise<Station[]> {
     }
   }
 
-  // 大きい駅は出入口ごとに座標クラスタが分かれて複数エントリになる。
-  // fixture既存駅への付け替えで同一stationIdになるケースがあるため、
-  // 最終的なstationId単位でさらに統合する(距離順で最初に現れたものの
-  // 座標を採用し、路線は和集合にする)。
+  // 大きい駅は出入口ごとに別の座標で返る。丸めた座標が同じなら stationId も同じになるため、
+  // さらにまとめる(座標は最初の1件、路線は和集合)。
   const merged = new Map<string, Station>();
   for (const g of grouped.values()) {
     const stationId = stationIdFor(g.name, g.x, g.y);
@@ -184,11 +182,7 @@ export async function fetchNearestStationsFromHeartRails(
   );
 }
 
-/**
- * HeartRails Express API の name パラメータ(部分一致)で駅名から検索する。
- * fixture(西谷・渋谷・新宿)以外の駅を手入力で検索できるようにするために使う
- * (searchStations はこれまでfixture収録駅しか見つけられなかった)。
- */
+/** name は部分一致。 */
 export async function searchStationsFromHeartRails(query: string): Promise<Station[]> {
   const trimmed = query.trim();
   if (!trimmed || trimmed.length > MAX_QUERY_LENGTH) return [];

@@ -40,10 +40,7 @@ function confirmedPair(gate: NamedFacility, exit: NamedFacility, reason: string)
   };
 }
 
-/**
- * 単一呼び出し等で改札・出口の片方だけ確定したとき、分割検索で接続が交差検証できる
- * もう片方を補う。確定済みの片側を別ペアの AI 結果で置き換えない。
- */
+/** 確定済みの片側を、別の組の AI 結果で置き換えない。 */
 export async function enrichPartialFacilityPair(
   input: FacilityEnrichmentInput,
   recommendation: FacilityRecommendation

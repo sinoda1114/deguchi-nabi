@@ -386,7 +386,6 @@ describe("searchRouteGuide", () => {
     expect(result.route.arrivalGuide?.steps[0].title).toBe("西口改札");
     expect(result.route.arrivalGuide?.steps[1].title).toBe("西口");
     expect(result.route.summary.recommendedExit).toBe("西口");
-    // 方角(◯◯側)が出口名の代わりに使われていないことを固定する
     expect(result.route.summary.recommendedExit).not.toMatch(/側$/);
     expect(result.route.keyInstruction.text).not.toContain("改札を出て");
     expect(result.route.keyInstruction.text).toContain("西口改札");
@@ -563,7 +562,6 @@ describe("resolveRouteCandidate", () => {
     expect(result.arrivalStationName).toBe("到着駅");
     expect(result.estimatedDurationMinutes).toBe(10);
     expect(result.transferCount).toBe(0);
-    // AI生成でない通常の経路でも、出発時刻未指定の免責文言は常に含まれる。
     expect(result.routeWarnings).toEqual([NO_DEPARTURE_TIME_DISCLAIMER]);
     expect(result.chosen.segments).toHaveLength(1);
   });
@@ -652,7 +650,6 @@ describe("resolveRouteCandidate", () => {
     if (!result.ok) return;
     expect(result.routeWarnings.length).toBeGreaterThan(0);
     expect(result.routeWarnings[0]).toContain("Web検索結果");
-    // 出発時刻未指定の免責文言は、AI生成警告と併存して常に含まれる。
     expect(result.routeWarnings).toContain(NO_DEPARTURE_TIME_DISCLAIMER);
   });
 });
@@ -875,7 +872,6 @@ describe("buildTransferAndExitSegments", () => {
       stationProvider: buildStationProvider(noElevator),
     };
     const input = { ...BASE_INPUT, mode: "accessible" as const };
-    // accessible モードでも AI 生成でなければ resolveRouteCandidate 自体は成功する
     const candidate = await resolveRouteCandidate(input, deps);
     expect(candidate.ok).toBe(true);
     if (!candidate.ok) return;
@@ -1236,9 +1232,6 @@ describe("buildTransferAndExitSegments", () => {
     expect(outcome.ok).toBe(true);
     if (!outcome.ok) return;
 
-    // 出口は未確認のまま。改札は独立して確認できているため採用する
-    // (存在する情報は必ず出す、隠さない方針)。旧方式(getFacilities)へは
-    // フォールバックしない。
     expect(outcome.result.facilityRecommendation.state).toBe("confirmed");
     if (outcome.result.facilityRecommendation.state === "confirmed") {
       expect(outcome.result.facilityRecommendation.pair.exit).toBeNull();
@@ -1751,21 +1744,11 @@ describe("buildTransferAndExitSegments", () => {
       if (!outcome.ok) return;
 
       expect(outcome.result.facilityRecommendation.state).toBe("unavailable");
-      // 具体的な出口が確認できない場合、方角(北)を出口名の代わりに使わず
-      // 「確認できません」と明示する(ユーザーフィードバックに基づく変更)。
-      // 方角自体は hasApproximateGuidance/approximateDirectionLabel として
-      // 引き続き独立に保持する(下のアサーション参照)。
       expect(outcome.result.recommendedExit).toBe("確認できません");
       expect(outcome.result.exitSegment.instruction).toBe("出口は確認できません。");
       expect(outcome.result.exitSegment.instruction).not.toContain("南口");
-      // 出口自体が未確認(実在するかどうか未確認)なので unavailable として扱う
-      // (「確認不能」をlowとして扱わない設計変更。低いのは検証度ではなく
-      // 実在確認そのものができていないため)。
       expect(outcome.result.exitSegment.confidence.level).toBe("unavailable");
       expect(outcome.result.transferSegment.instruction).not.toContain("南改札");
-      // 「現地でご確認ください」等の弱気な文言をsegment単位で繰り返さない
-      // (信頼を損ねるとのフィードバックを受け、断定的な文言+ページ全体で
-      // 1回だけの注記(hasApproximateGuidance)に統一した)。
       expect(outcome.result.exitSegment.instruction).not.toContain("現地");
       expect(outcome.result.transferSegment.instruction).not.toContain("現地");
       expect(outcome.result.exitSegment.warnings).toEqual([]);
@@ -1781,7 +1764,7 @@ describe("buildTransferAndExitSegments", () => {
       const input = {
         ...BASE_INPUT,
         mode: "easy" as const,
-        destinationCoordinates: { lat: 0, lng: 0.01 }, // 出口と同じく真東
+        destinationCoordinates: { lat: 0, lng: 0.01 },
       };
       const candidate = await resolveRouteCandidate(input, deps);
       expect(candidate.ok).toBe(true);
@@ -1877,7 +1860,6 @@ describe("buildTransferAndExitSegments", () => {
       expect(outcome.ok).toBe(true);
       if (!outcome.ok) return;
 
-      // 方角チェックをスキップした結果、単純に座標が最も近い出口(東口)が選ばれる
       expect(outcome.result.facilityRecommendation.state).toBe("confirmed");
       if (outcome.result.facilityRecommendation.state === "confirmed") {
         expect(outcome.result.facilityRecommendation.pair.exit?.name).toBe("東口");
@@ -1950,18 +1932,12 @@ describe("buildTransferAndExitSegments", () => {
       expect(outcome.ok).toBe(true);
       if (!outcome.ok) return;
 
-      // 出口自体は実在が確認できている(座標一致・low confidence)ため、
-      // exit変数自体はnullにしない。confidenceSummary.exit等が「実在するが
-      // 検証度が低い」を正しく表せるようにするため、実際のconfidenceを保持する
-      // (unavailableへ格上げしない)。
       expect(outcome.result.facilityRecommendation.state).toBe("confirmed");
       if (outcome.result.facilityRecommendation.state === "confirmed") {
         expect(outcome.result.facilityRecommendation.pair.exit?.name).toBe("相鉄口");
         expect(outcome.result.facilityRecommendation.pair.exit?.confidence.level).toBe("low");
       }
 
-      // 隠さず出口名を表示する。confidenceが"high"未満でも注記は付けない
-      // (注記テキストはユーザーから不要と判断され削除した)。
       expect(outcome.result.exitSegment.instruction).toContain("相鉄口");
       expect(outcome.result.exitSegment.instruction).not.toContain("未確認情報");
       expect(outcome.result.exitSegment.instruction).not.toBe("出口は確認できません。");
@@ -1969,7 +1945,6 @@ describe("buildTransferAndExitSegments", () => {
         { facilityType: "exit", name: "相鉄口", confidence: lowConfidenceValue },
       ]);
 
-      // exitSegment.confidence自体は実際の値(low)を維持する。
       expect(outcome.result.exitSegment.confidence.level).toBe("low");
     });
 
@@ -2072,7 +2047,6 @@ describe("buildTransferAndExitSegments", () => {
       }
       expect(outcome.result.transferSegment.instruction).toContain("テスト改札");
       expect(outcome.result.transferSegment.instruction).not.toContain("未確認情報");
-      // transferSegment.confidence自体は実際の値(low)を維持する。
       expect(outcome.result.transferSegment.confidence.level).toBe("low");
     });
 
@@ -2260,7 +2234,7 @@ describe("sortCandidatesByMode", () => {
     });
     const far = candidate("far", {
       transferCount: 0,
-      estimatedDurationMinutes: 11, // 差1分(閾値5分以内なので「同程度」)
+      estimatedDurationMinutes: 11,
       arrivalStationCoordinates: { lat: 0.01, lng: 0.01 },
     });
     const sorted = sortCandidatesByMode([far, near], "easy", DESTINATION);
@@ -2275,7 +2249,7 @@ describe("sortCandidatesByMode", () => {
     });
     const longDurationNearWalk = candidate("long_duration_near_walk", {
       transferCount: 0,
-      estimatedDurationMinutes: 20, // 差15分(閾値超え)
+      estimatedDurationMinutes: 20,
       arrivalStationCoordinates: { lat: 0.0001, lng: 0.0001 },
     });
     const sorted = sortCandidatesByMode(
@@ -2310,7 +2284,7 @@ describe("sortCandidatesByMode", () => {
     });
     const noTransfer = candidate("no_transfer", {
       transferCount: 0,
-      estimatedDurationMinutes: 11, // 差1分(同程度)
+      estimatedDurationMinutes: 11,
     });
     const sorted = sortCandidatesByMode([oneTransfer, noTransfer], "fastest", null);
     expect(sorted[0].id).toBe("no_transfer");
@@ -2376,17 +2350,17 @@ describe("sortCandidatesByMode", () => {
     const a = candidate("a", {
       transferCount: 0,
       estimatedDurationMinutes: 10,
-      arrivalStationCoordinates: { lat: 0.003, lng: 0 }, // 徒歩距離: 遠い
+      arrivalStationCoordinates: { lat: 0.003, lng: 0 },
     });
     const b = candidate("b", {
       transferCount: 0,
       estimatedDurationMinutes: 14,
-      arrivalStationCoordinates: { lat: 0.002, lng: 0 }, // 徒歩距離: 中間
+      arrivalStationCoordinates: { lat: 0.002, lng: 0 },
     });
     const c = candidate("c", {
       transferCount: 0,
       estimatedDurationMinutes: 18,
-      arrivalStationCoordinates: { lat: 0.001, lng: 0 }, // 徒歩距離: 近い
+      arrivalStationCoordinates: { lat: 0.001, lng: 0 },
     });
 
     const permutations = [

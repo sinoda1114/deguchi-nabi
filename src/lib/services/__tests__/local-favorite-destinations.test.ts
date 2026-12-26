@@ -121,8 +121,8 @@ describe("local-favorite-destinations", () => {
       "deguchi-nabi:local-favorite-destinations",
       JSON.stringify([
         ...raw,
-        { kind: "station" }, // station本体が欠落
-        { favoriteDestinationId: "x", userId: "local", createdAt: "now", kind: "unknown" }, // kindが不正
+        { kind: "station" },
+        { favoriteDestinationId: "x", userId: "local", createdAt: "now", kind: "unknown" },
         null,
         "not-an-object",
       ])

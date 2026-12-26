@@ -14,10 +14,6 @@ interface RouteWalkingMinutesProps {
   arrivalStationName: string;
 }
 
-/**
- * 確定した案内に出口/改札座標があればそれを起点にし、無ければ駅代表座標に落とす。
- * 施設解決を待つ。フォールバックは呼び出し側の Suspense が駅代表の概算を出す。
- */
 export async function RouteWalkingMinutes({
   facilitiesPromise,
   stationCoordinates,

@@ -112,10 +112,6 @@ export async function generateGateOnly(input: SplitFacilityInput): Promise<{ gat
   return { gate, pairedExitName: paired?.name ?? null };
 }
 
-/**
- * 改札検索と出口検索を並列実行する。
- * BothHit にしてよいのは接続名が交差検証できたときだけ。
- */
 export async function generateSplitFacilityPair(input: SplitFacilityInput): Promise<SplitFacilityNames> {
   const [exitResult, gateResult] = await Promise.all([
     generateExitOnly(input),
