@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import { headers } from "next/headers";
 import { getSessionUser } from "@/lib/auth/session";
+import { routeProvider } from "@/lib/integrations";
+import { unavailableModeReason } from "@/lib/services/route-search";
 import { parseRouteSearchQuery, routeSearchQueryToParams } from "@/lib/services/route-search-query";
 import { checkResultAccess } from "@/lib/turnstile/result-pass";
 import { TurnstileGate } from "@/components/result/TurnstileGate";
@@ -63,6 +65,9 @@ export default async function RouteResultPage({ searchParams }: ResultPageProps)
     return <ErrorScreen user={user} message={parsed.error} />;
   }
   const { origin, destination, mode } = parsed.query;
+
+  const unavailableReason = unavailableModeReason(mode, routeProvider);
+  if (unavailableReason) return <ErrorScreen user={user} message={unavailableReason} />;
 
   // 未認証かつGemini課金が発生しうるRSC(RouteResultBody)へ進む前に、
   // Turnstile を通った証拠(結果パス)→ IPベースのレートリミットの順で判定する。

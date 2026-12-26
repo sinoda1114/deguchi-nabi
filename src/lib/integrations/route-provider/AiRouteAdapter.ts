@@ -26,6 +26,8 @@ import { isSameStationRailRoute } from "./same-station-route";
  * この揺れと相性が悪いと判断。AiStationAdapterと同方針)。
  */
 export class AiRouteAdapter implements RouteProviderPort {
+  readonly onlyAiGenerated = true;
+
   constructor(
     private readonly geminiApiKey: string,
     private readonly stationProvider: StationProviderPort
