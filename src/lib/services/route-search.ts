@@ -814,7 +814,7 @@ export async function searchRouteGuide(
   // accessibleモードは統合生成を使わない(canTryUnified参照)ため、
   // buildTrainSegmentsがunifiedBoardingPositionに依存することは無く、
   // Phase 3(2026-07-20 fixture廃止対策)時点の並列実行を維持できる
-  // (経路生成(最大70秒)+ max(号車, 改札出口)(最大70秒)で合算最大140秒)。
+  // (経路生成(最大115秒)+ max(号車, 改札出口)(最大115秒))。
   //
   // accessible以外のモードは、buildTransferAndExitSegments(改札・出口・
   // 統合生成)を先に解決し、そのunifiedBoardingPositionをbuildTrainSegments
@@ -823,7 +823,7 @@ export async function searchRouteGuide(
   // buildTrainSegments側の独立した乗車位置生成(AI呼び出し)は行わずそのまま
   // 採用する(西谷駅→横浜駅の不整合防止。実機検証済み)。unified 政策では
   // 追加の号車 AI は走らない。収録 BothHit(forGate)は改札条件付き号車 Gemini
-  // を trains 側で1回足す(検索+抽出。maxDuration 290 の見積もりに含む)。
+  // を trains 側で1回足す。全体の時間は search-deadline.ts の期限で抑える。
   // 出口未確認で independent に落ちた場合も号車 AI が1回走る。
   let facilitiesOutcome: FacilitiesSearchResult;
   let trainSegments: RouteSegment[];

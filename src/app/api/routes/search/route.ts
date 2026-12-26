@@ -3,6 +3,7 @@ import { getMember } from "@/lib/auth/member";
 import { HOME_STATION_UNAVAILABLE_MESSAGE } from "@/lib/store/user-data-unavailable";
 import { addHistoryEntry } from "@/lib/store/history-repository";
 import { routeProvider } from "@/lib/integrations";
+import { runWithSearchDeadline, searchDeadlineFromNow } from "@/lib/integrations/ai/search-deadline";
 import { unavailableModeReason } from "@/lib/services/route-search";
 import { resolveAndSearchRoute } from "@/lib/services/route-search-orchestrator";
 import {
@@ -17,32 +18,10 @@ import {
   SEARCH_UNAVAILABLE_MESSAGE,
 } from "@/lib/rate-limit/ip-rate-limit";
 
-// 全駅間の経路・乗車位置・改札・出口・徒歩ルートをGemini Search Groundingで
-// 検索するため、プラットフォームのデフォルト実行時間上限より長くかかりうる。
-// 明示的に確保する。
-//
-// searchRouteGuide内でresolveRouteCandidate(経路自体のAI生成。GeminiClient.ts
-// 経由、検索55秒+抽出15秒=最大70秒)→buildTransferAndExitSegments(改札・出口・
-// 徒歩ルート・乗車位置の統合生成。GeminiAiSdkClient.ts経由)を直列実行する。
-// 統合生成は2026-07-20(fix/unified-guide-exit-first-derivation)で出口→改札→
-// 徒歩→乗車位置の依存関係を明示する指示を追加した結果プロンプトが長くなり、
-// 標準の検索タイムアウト(55秒)ではPreview環境の実機検証でTimeoutErrorを確認
-// したため、統合生成専用に検索タイムアウトを90秒へ延長した(unified-arrival-
-// guide-generation.ts SEARCH_TIMEOUT_MS参照。検索90秒+抽出15秒=最大105秒)。
-// 通常ケース(easy/fastestモードかつ統合生成成功)ではbuildTrainSegments自体は
-// 追加のAI呼び出しをせず、合算最大175秒(経路生成70秒+統合生成105秒)に収まる。
-//
-// accessibleモードは統合生成を使わないため、buildTrainSegments(号車。
-// GeminiClient.ts経由、最大70秒)とbuildTransferAndExitSegments(改札・出口・
-// エレベーター、最大70秒)を引き続き並列実行し、経路生成+max(両者)で合算
-// 最大140秒に収まる。
-//
-// 統合生成を試みたが出口を確認できなかった場合(accessible以外のモードで
-// 統合生成が失敗したケース)のみ、buildTrainSegmentsが独立した乗車位置生成
-// (GeminiClient.ts経由、最大70秒)を追加で直列に呼び、経路生成(70秒)+
-// 統合生成(105秒)+乗車位置生成(70秒)で最大245秒かかりうる。90秒設定では
-// 実機でFUNCTION_INVOCATION_TIMEOUTを確認済み(Issue #68)。245秒の想定に
-// 安全マージンを見て290秒に引き上げる。
+// 1回の検索は、経路の検索(検索100秒+抽出15秒)のあとに、地図、改札・出口の検索
+// (25秒+15秒を最大5段)、号車の検索(100秒+15秒)を順に行う。すべて遅いと合計が
+// この上限を超えるため、AI の検索は search-deadline.ts の期限(開始から270秒)で打ち切り、
+// 確認できた分だけを返す。値を変えるときは期限も合わせる(Issue #68)。
 export const maxDuration = 290;
 
 // current_location は位置情報から選んだ駅で、サーバー側では駅指定と同じに扱う。
@@ -62,6 +41,7 @@ function toRawParams(body: unknown): RawRouteSearchParams {
 }
 
 export async function POST(req: NextRequest) {
+  const searchDeadline = searchDeadlineFromNow();
   // 未認証かつGemini課金が発生するエンドポイントのため、入力の解釈→モードの可否→
   // Turnstile→IPベースのレートリミットの順に通ったものだけを検索へ進める。
   const body = await req.json().catch(() => null);
@@ -102,9 +82,11 @@ export async function POST(req: NextRequest) {
   }
   const sessionUser = member.user;
 
-  const result = await resolveAndSearchRoute(
-    { origin, destination, mode, accessibility: body?.accessibility },
-    sessionUser
+  const result = await runWithSearchDeadline(searchDeadline, () =>
+    resolveAndSearchRoute(
+      { origin, destination, mode, accessibility: body?.accessibility },
+      sessionUser
+    )
   );
 
   if (!result.ok) {

@@ -27,7 +27,7 @@ function diagLogAiModuleIdentity(): void {
 
 const REQUEST_TIMEOUT_MS = 15000;
 // Google Search Grounding は実際にWeb検索を行うため、単発の構造化生成より大幅に時間がかかる
-// (GeminiClient.tsのSEARCH_REQUEST_TIMEOUT_MSと同じ根拠。西谷駅→国際センター駅(名駅)の
+// (西谷駅→国際センター駅(名駅)の
 // ような遠距離・同名駅の曖昧性解消が絡む検索で実測35秒超のため55秒を確保する)。
 // searchAndGenerateStructuredContentのデフォルト値として使う。呼び出し元の
 // プロンプトが特に長い/複雑な推論を要求する場合(unified-arrival-guide-

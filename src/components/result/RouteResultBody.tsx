@@ -16,6 +16,7 @@ import { addHistoryEntry } from "@/lib/store/history-repository";
 import { buildReturnRouteUrl } from "@/lib/services/return-route-link";
 import type { AccessibilityCondition, RouteMode } from "@/lib/domain/route";
 import { routeProvider, stationProvider, placeProvider } from "@/lib/integrations";
+import { runWithSearchDeadline } from "@/lib/integrations/ai/search-deadline";
 import { ResultErrorMessage } from "@/components/result/ResultErrorMessage";
 import { RouteOverviewCard } from "@/components/result/RouteOverviewCard";
 import { RouteOverviewContent } from "@/components/result/RouteOverviewContent";
@@ -46,6 +47,8 @@ interface RouteResultBodyProps {
     | { type: "station"; stationId: string };
   mode: RouteMode;
   user: Awaited<ReturnType<typeof getSessionUser>>;
+  /** リクエストを受けた時点で決めた AI 検索の期限(searchDeadlineFromNow の値)。 */
+  searchDeadline: number;
 }
 
 /**
@@ -56,7 +59,13 @@ interface RouteResultBodyProps {
  * RouteResultBodySkeletonが表示され、検索直後に白い画面のまま止まって
  * 見えることを防ぐ(「検索画面が長い」というユーザーフィードバックに基づく)。
  */
-export async function RouteResultBody({ origin, destination, mode, user }: RouteResultBodyProps) {
+export async function RouteResultBody({
+  origin,
+  destination,
+  mode,
+  user,
+  searchDeadline,
+}: RouteResultBodyProps) {
   // origin/destination の解決(stationId特定)は経路全体の解決より軽いため先にawaitする。
   // これが失敗する場合、経路自体を組み立てられずストリーミング表示のしようがない。
   const resolved = await resolveOriginDestination(
@@ -81,7 +90,9 @@ export async function RouteResultBody({ origin, destination, mode, user }: Route
   };
 
   // 経路候補自体(号車・改札・出口を除く骨格)が無ければ何も表示できないためawaitする。
-  const candidate = await resolveRouteCandidate(searchInput, { routeProvider, stationProvider });
+  const candidate = await runWithSearchDeadline(searchDeadline, () =>
+    resolveRouteCandidate(searchInput, { routeProvider, stationProvider })
+  );
 
   if (!candidate.ok) {
     // 経路探索(AI/Web検索によるルート生成を含む)の失敗。
@@ -107,15 +118,16 @@ export async function RouteResultBody({ origin, destination, mode, user }: Route
   // Gemini .final の号車がある政策(unified)では追加の号車 AI は走らない。
   // 収録 BothHit は経路ヘッダの共有 .first 号車を採用する。無いときだけ
   // 改札条件付き号車 Gemini を trains 側で1回足す。
-  const facilitiesPromise = buildTransferAndExitSegments(candidate, searchInput, {
-    stationProvider,
-  });
-  const trainSegmentsPromise =
+  const facilitiesPromise = runWithSearchDeadline(searchDeadline, () =>
+    buildTransferAndExitSegments(candidate, searchInput, { stationProvider })
+  );
+  const trainSegmentsPromise = runWithSearchDeadline(searchDeadline, () =>
     mode === "accessible"
       ? buildTrainSegments(candidate.chosen, { stationProvider })
       : facilitiesPromise.then((outcome) =>
           buildTrainSegmentsFromFacilities(candidate.chosen, { stationProvider }, outcome)
-        );
+        )
+  );
 
   // accessible(バリアフリー)モードは、エレベーター情報を確認できない経路を
   // 「利用可能な経路」に見せてはならない(安全に関わる)。buildTransferAndExitSegments は

@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { BoardingPosition, Station, StationFacility } from "@/lib/domain/station";
 import type { User } from "@/lib/domain/user";
 import type { Confidence } from "@/lib/domain/confidence";
+import { searchDeadlineFromNow } from "@/lib/integrations/ai/search-deadline";
 
 const highConfidence: Confidence = {
   level: "high",
@@ -161,6 +162,7 @@ describe("RouteResultBody", () => {
     const { RouteResultBody } = await import("@/components/result/RouteResultBody");
 
     const element = await RouteResultBody({
+      searchDeadline: searchDeadlineFromNow(),
       origin: ORIGIN,
       destination: DESTINATION,
       mode: "accessible",
@@ -181,6 +183,7 @@ describe("RouteResultBody", () => {
     const { RouteResultBody } = await import("@/components/result/RouteResultBody");
 
     const element = await RouteResultBody({
+      searchDeadline: searchDeadlineFromNow(),
       origin: ORIGIN,
       destination: DESTINATION,
       mode: "accessible",
@@ -205,6 +208,7 @@ describe("RouteResultBody", () => {
     const { RouteResultBody } = await import("@/components/result/RouteResultBody");
 
     await RouteResultBody({
+      searchDeadline: searchDeadlineFromNow(),
       origin: ORIGIN,
       destination: DESTINATION,
       mode: "easy",
@@ -220,6 +224,7 @@ describe("RouteResultBody", () => {
     const { RouteResultBody } = await import("@/components/result/RouteResultBody");
 
     const element = await RouteResultBody({
+      searchDeadline: searchDeadlineFromNow(),
       origin: ORIGIN,
       destination: DESTINATION,
       mode: "easy",
@@ -238,6 +243,7 @@ describe("RouteResultBody", () => {
     const { RouteResultBody } = await import("@/components/result/RouteResultBody");
 
     const element = await RouteResultBody({
+      searchDeadline: searchDeadlineFromNow(),
       origin: ORIGIN,
       destination: DESTINATION,
       mode: "accessible",
@@ -254,6 +260,7 @@ describe("RouteResultBody", () => {
     const { RouteResultBody } = await import("@/components/result/RouteResultBody");
 
     const element = await RouteResultBody({
+      searchDeadline: searchDeadlineFromNow(),
       origin: ORIGIN,
       destination: DESTINATION,
       mode: "easy",
@@ -270,6 +277,7 @@ describe("RouteResultBody", () => {
     const { RouteResultBody } = await import("@/components/result/RouteResultBody");
 
     const element = await RouteResultBody({
+      searchDeadline: searchDeadlineFromNow(),
       origin: ORIGIN,
       destination: { type: "station", stationId: "not_found_station" },
       mode: "easy",

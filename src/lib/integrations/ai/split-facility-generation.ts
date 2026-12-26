@@ -9,7 +9,7 @@ import type { OutputTokenBudget } from "@/lib/integrations/ai/output-token-budge
 const MODEL = "gemini-3.8-flash";
 // 名前1件を挙げる短い検索と、3項目だけの JSON 抽出。思考の余裕を足した値。
 const OUTPUT_BUDGET: OutputTokenBudget = { search: 8192, extract: 2048 };
-/** 分割生成は1回限り。フル単一呼び出し(100秒)を重ねない。 */
+/** 1つの駅で何度か呼ぶため、単一呼び出し(100秒)より短くする。 */
 export const SPLIT_SEARCH_TIMEOUT_MS = 25_000;
 
 const NAME_SCHEMA = {
