@@ -6,7 +6,7 @@ const MOCK_PORT = 4910;
 const APP_URL = `http://localhost:${APP_PORT}`;
 const MOCK_URL = `http://127.0.0.1:${MOCK_PORT}`;
 
-// 本番ビルドを、模擬の Turso と HeartRails につないで動かす。外部には接続しない。
+// 本番ビルドを、模擬の外部サービス (e2e/mock/services.mjs) につないで動かす。外部には接続しない。
 // ここで渡す環境変数は .env.local より優先されるため、手元の本番用の接続先は使われない。
 export default defineConfig({
   testDir: "./e2e",
@@ -30,12 +30,15 @@ export default defineConfig({
       url: `${APP_URL}/login`,
       timeout: 240_000,
       env: {
+        GEMINI_API_KEY: "e2e",
         MOCK_URL,
         NEXT_FONT_GOOGLE_MOCKED_RESPONSES: path.resolve("e2e/mock/google-fonts.cjs"),
+        NEXT_PUBLIC_TURNSTILE_SITE_KEY: "e2e",
         NEXT_TELEMETRY_DISABLED: "1",
         NODE_OPTIONS: `--require ${JSON.stringify(path.resolve("e2e/mock/block-external.cjs"))}`,
         TURSO_AUTH_TOKEN: "e2e",
         TURSO_DATABASE_URL: MOCK_URL,
+        TURNSTILE_SECRET_KEY: "e2e",
         VERCEL_ENV: "production",
       },
     },
