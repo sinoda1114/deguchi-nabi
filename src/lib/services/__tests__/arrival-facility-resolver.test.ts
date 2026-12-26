@@ -15,7 +15,7 @@ vi.mock("@/lib/integrations/osm/osm-subway-entrances", async () => {
 });
 
 vi.mock("@/lib/integrations/ai/split-facility-generation", () => ({
-  generateSplitFacilityPair: vi.fn(async () => ({ gate: null, exit: null, paired: false })),
+  generateSplitFacilityPair: vi.fn(async () => ({ gate: null, exit: null, paired: false, pairedGateName: null })),
   generateExitOnly: vi.fn(async () => ({ exit: null, pairedGateName: null })),
   generateGateOnly: vi.fn(async () => ({ gate: null, pairedExitName: null })),
 }));
@@ -59,7 +59,7 @@ describe("mergeFacilityPartials", () => {
 describe("resolveArrivalFacility", () => {
   beforeEach(() => {
     vi.mocked(generateSplitFacilityPair).mockClear();
-    vi.mocked(generateSplitFacilityPair).mockResolvedValue({ gate: null, exit: null, paired: false });
+    vi.mocked(generateSplitFacilityPair).mockResolvedValue({ gate: null, exit: null, paired: false, pairedGateName: null });
     vi.mocked(generateExitOnly).mockClear();
     vi.mocked(generateExitOnly).mockResolvedValue({ exit: null, pairedGateName: null });
     vi.mocked(fetchOsmSubwayEntrances).mockClear();

@@ -50,6 +50,8 @@ export interface FacilityPair<F extends { name: string } = NamedFacility> {
   exit: F | null;
   /** この組を選んだ理由(任意)。confirmed状態の案内文言に使う。 */
   reason: string | null;
+  /** 改札と出口を別々の情報源から得ていて、つながりを確認できていないとき true。 */
+  connectionUnverified?: boolean;
 }
 
 export type FacilityRecommendation<F extends { name: string } = NamedFacility> =
@@ -116,6 +118,13 @@ function dedupeByName<F extends { name: string }>(facilities: F[]): F[] {
     result.push(facility);
   }
   return result;
+}
+
+/** 案内する改札と出口のつながりが未確認かどうか。 */
+export function isGateExitConnectionUnverified<F extends { name: string }>(
+  recommendation: FacilityRecommendation<F>
+): boolean {
+  return recommendation.state === "confirmed" && recommendation.pair.connectionUnverified === true;
 }
 
 const uniqueChosenGateBrand = Symbol("UniqueChosenGate");

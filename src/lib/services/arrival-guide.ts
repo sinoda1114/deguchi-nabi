@@ -4,8 +4,8 @@ import type { Coordinates } from "@/lib/domain/station";
 import type { StationProviderPort } from "@/lib/integrations/station-provider/StationProviderPort";
 import { capConfidenceForProvenance } from "@/lib/domain/confidence";
 import type { FacilityPair, FacilityRecommendation, NamedFacility } from "@/lib/domain/facility-recommendation";
-import { facilityCandidatesOf } from "@/lib/domain/facility-recommendation";
-import { exitPresentationFor } from "@/lib/domain/gate-exit-relation";
+import { facilityCandidatesOf, isGateExitConnectionUnverified } from "@/lib/domain/facility-recommendation";
+import { CONNECTION_UNVERIFIED_NOTICE, exitPresentationFor } from "@/lib/domain/gate-exit-relation";
 import { combinedFacilityConfidence } from "./confidence-engine";
 import { isGuideStepVisible } from "./guide-step-visibility";
 
@@ -138,11 +138,14 @@ export async function buildArrivalGuide(
   );
   if (gateStep) steps.push(gateStep);
 
+  const connectionNotice = isGateExitConnectionUnverified(result.facilityRecommendation)
+    ? CONNECTION_UNVERIFIED_NOTICE
+    : "";
   const exitStep = buildFacilityGuideStep(
     "street_exit",
     result.facilityRecommendation,
     (pair) => pair.exit,
-    (name) => `${name}から地上へ出てください。`,
+    (name) => `${name}から地上へ出てください。${connectionNotice}`,
     "利用できる出口"
   );
   if (exitStep) {

@@ -1,5 +1,10 @@
 import type { ArrivalGuide } from "@/lib/domain/route";
-import { EXIT_UNKNOWN_SOFT_LABEL, exitPresentationFor } from "@/lib/domain/gate-exit-relation";
+import { isGateExitConnectionUnverified } from "@/lib/domain/facility-recommendation";
+import {
+  CONNECTION_UNVERIFIED_LABEL,
+  EXIT_UNKNOWN_SOFT_LABEL,
+  exitPresentationFor,
+} from "@/lib/domain/gate-exit-relation";
 
 export const NOT_CONFIRMED = "確認できません";
 
@@ -47,7 +52,11 @@ export function streetExitField(arrivalGuide: ArrivalGuide): OverviewField {
   }
   const step = arrivalGuide.steps.find((s) => s.type === "street_exit");
   if (step) {
-    return { primary: step.title, secondary: undefined };
+    return {
+      primary: step.title,
+      secondary: isGateExitConnectionUnverified(arrivalGuide.facility) ? CONNECTION_UNVERIFIED_LABEL
+        : undefined,
+    };
   }
   const hasGate = arrivalGuide.steps.some((s) => s.type === "ticket_gate");
   return {

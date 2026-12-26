@@ -12,7 +12,7 @@ import type {
 import type { Coordinates, StationFacility } from "@/lib/domain/station";
 import { unavailableConfidence } from "@/lib/domain/confidence";
 import type { FacilityRecommendation } from "@/lib/domain/facility-recommendation";
-import { facilityCandidatesOf } from "@/lib/domain/facility-recommendation";
+import { facilityCandidatesOf, isGateExitConnectionUnverified } from "@/lib/domain/facility-recommendation";
 import {
   classifyGateExitRelation,
   exitPresentationFor,
@@ -628,6 +628,7 @@ export async function buildTransferAndExitSegments(
     exitNames,
     gateNames,
     exitIsAlternatives,
+    connectionUnverified: isGateExitConnectionUnverified(facilityRecommendation),
     directionLabel:
       recommendation.tier === "approximate" ? recommendation.destinationDirectionLabel : null,
   });
