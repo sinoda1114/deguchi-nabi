@@ -8,8 +8,11 @@ import {
 } from "@/lib/domain/facility-recommendation";
 import { searchAndGenerateStructuredContentWithSearchText } from "@/lib/integrations/ai/GeminiClient";
 import type { OutputTokenBudget } from "@/lib/integrations/ai/output-token-budget";
-import { normalizeStationName } from "@/lib/data/station-facility-catalog";
-import { catalogChosenGateNameFromStation } from "@/lib/services/catalog-facility-resolver";
+import { isArrivalLineInGroup, normalizeStationName } from "@/lib/data/station-facility-catalog";
+import {
+  catalogGateCandidateFromStation,
+  type CatalogGateCandidate,
+} from "@/lib/services/catalog-facility-resolver";
 import {
   isSameStationRailRoute,
   ON_STATION_RAIL_LINE_LABEL,
@@ -72,8 +75,6 @@ function stationLabelForPrompt(station: Station): string {
   return normalized.endsWith("駅") ? normalized : `${normalized}駅`;
 }
 
-/** 収録プロンプトは逆算条項が無いので 100s フルは使わない。 */
-export const CATALOG_FIRST_SEARCH_TIMEOUT_MS = 70_000;
 /** Preview 120s 待ちに収める。抽出 15s を残して再試行の検索時間を決める。 */
 export const HEADER_BUDGET_MS = 110_000;
 export const EXTRACT_BUDGET_MS = 15_000;
@@ -231,7 +232,7 @@ export function buildNavigatorSearchPrompt(
   destinationStation: Station,
   destinationHint: string | null,
   destinationPlaceCoordinates: Coordinates | null = null,
-  catalogGate: string | null = null
+  catalogGate: CatalogGateCandidate | null = null
 ): string {
   // destinationPlaceCoordinatesは目的地施設自体の実座標(駅の中心座標とは別物)。
   // 同名・支店違いの施設が複数存在する場合の曖昧性解消に使う
@@ -257,14 +258,14 @@ export function buildNavigatorSearchPrompt(
 
 `
     : "";
-  const facilityOrCatalogSection =
-    catalogGate && !onStationArrival
-      ? `【収録確定の改札】
-到着駅の改札は収録データで「${catalogGate}」に確定しています。改札名・出口名の選定・比較・逆算は行わず、改札・出口は断定しないでください。号車・ドア位置は「${catalogGate}」に近い到着ホーム上の停止位置だけを検索し、確認できた場合は号車を断定してください。理由には「${catalogGate}」またはその語幹を含めてください。他の改札を基準にしないでください。改札が確定していても検索自体を省略してはならない。路線・乗換・所要時間・号車は必ずインターネット検索で確認すること。`
-      : catalogGate && onStationArrival
-        ? `【収録確定の改札】
-到着駅の改札は収録データで「${catalogGate}」に確定しています。鉄道乗車は不要なため路線・乗換・号車の検索は不要です。改札・出口は断定せず、収録改札名を参考に目的地への最適な出口を検索で特定してください。`
-    : `【重要な原則：実在確認と適合性検証は別物】
+  const catalogSection = catalogGate
+    ? `【収録済みの改札】
+到着駅に着く最後の路線が${catalogGate.lineGroup.label}のときだけ、到着駅の改札は収録データの「${catalogGate.gateName}」に確定しています。その場合は改札名・出口名の選定・比較・逆算は行わず、改札・出口は断定しないでください。号車・ドア位置は「${catalogGate.gateName}」に近い到着ホーム上の停止位置だけを検索し、確認できた場合は号車を断定してください。理由には「${catalogGate.gateName}」またはその語幹を含めてください。改札が確定していても検索自体を省略してはならない。路線・乗換・所要時間・号車は必ずインターネット検索で確認すること。
+それ以外の路線で着くときは「${catalogGate.gateName}」を前提にせず、以下の手順で改札・出口を特定してください。路線は改札に合わせず、通常の経路として選んでください。
+
+`
+    : "";
+  const facilitySection = `【重要な原則：実在確認と適合性検証は別物】
 改札・出口が実在することと、その改札・出口が今回の目的地にとって最適であることは、まったく別の確認です。検索結果に実在する改札名が出てきたからといって、それを推測ではないと判断してはいけません。実在確認は適合性確認の代替になりません。
 
 【情報源の優先順位】
@@ -294,7 +295,7 @@ export function buildNavigatorSearchPrompt(
 
   return `あなたは日本の鉄道に詳しい乗換えナビゲーターです。ユーザーは「${stationLabelForPrompt(originStation)}」(${locationHint(originStation)})から、${destinationTarget}へ向かうルートを知りたいと考えています。回答時には必ずインターネット検索を行い、最新かつ正確なルート・乗換え・改札・出口情報を取得し、出力前にファクトチェックを行います。同じ駅名・施設名が複数存在する場合は、上記の位置に最も近いものを対象にしてください。
 
-${onStationSection}${facilityOrCatalogSection}
+${onStationSection}${catalogSection}${facilitySection}
 
 【案内範囲(重要)】
 このアプリの役割は、駅構内(乗車位置・降車後の移動・改札)と出口の特定までです。出口から目的地までの徒歩ルート・曲がる方向・目印は案内に含めないでください(ユーザーは出口に出た後、地図アプリ等で目的地へ向かいます)。左折・右折といった方向指示は一切出力しないでください。ただし、出口や改札を選ぶ判断材料として目的地への距離・導線を検索で確認すること自体は引き続き行ってください(出力に含めないだけです)。
@@ -441,6 +442,13 @@ function isValidGuide(value: unknown): value is SingleCallNavigatorGuide {
   );
 }
 
+function arrivesAtCatalogGate(
+  lines: readonly string[],
+  catalogGate: CatalogGateCandidate | null
+): boolean {
+  return catalogGate !== null && isArrivalLineInGroup(lines.at(-1) ?? null, catalogGate.lineGroup);
+}
+
 async function toGuide(
   raw: RawExtraction,
   searchText: string,
@@ -448,7 +456,7 @@ async function toGuide(
     destinationHint: string | null;
     originStation: Station;
     destinationStation: Station;
-    catalogGate: string | null;
+    catalogGate: CatalogGateCandidate | null;
     onStationArrival: boolean;
   }
 ): Promise<SingleCallNavigatorGuide | null> {
@@ -493,8 +501,12 @@ async function toGuide(
   let facility = classifyFacilityRecommendation(extractFacilityCandidatePairs(raw, searchText));
 
   // Phase 2-B: Candidate Selection（alternatives → confirmed への昇格）
-  // 収録 BothHit では Gemini 施設を使わないため、.first 臨界経路の JEV を省略する。
-  if (facility.state === "alternatives" && !context.catalogGate && isJevAvailable()) {
+  // 収録改札を案内するときは Gemini 施設を使わないため、.first 臨界経路の JEV を省略する。
+  if (
+    facility.state === "alternatives" &&
+    !arrivesAtCatalogGate(normalizedLines, context.catalogGate) &&
+    isJevAvailable()
+  ) {
     const jevConfig = createJevConfig();
     if (jevConfig) {
       try {
@@ -546,7 +558,7 @@ async function attemptGenerateSingleCallNavigatorGuide(
   destinationStation: Station,
   destinationHint: string | null,
   destinationPlaceCoordinates: Coordinates | null,
-  catalogGate: string | null,
+  catalogGate: CatalogGateCandidate | null,
   searchTimeoutMs?: number
 ): Promise<SingleCallNavigatorGuide | null> {
   const onStationArrival = isSameStationRailRoute(
@@ -801,18 +813,24 @@ export function generateSingleCallNavigatorRun(
   destinationHint: string | null,
   destinationPlaceCoordinates: Coordinates | null = null
 ): SingleCallNavigatorRun {
-  const catalogGate = catalogChosenGateNameFromStation(
-    destinationStation,
-    destinationPlaceCoordinates
+  const onStationArrival = isSameStationRailRoute(
+    originStation.stationId,
+    destinationStation.stationId,
+    originStation,
+    destinationStation
   );
+  const catalogGate = onStationArrival
+    ? null
+    : catalogGateCandidateFromStation(destinationStation, destinationPlaceCoordinates);
+  const catalogGateName = catalogGate?.gateName ?? null;
   if (catalogGate) {
     console.info("[exit-quality]", {
-      event: "catalog_both_hit_at_route",
-      gate: catalogGate,
+      event: "catalog_candidate_at_route",
+      gate: catalogGateName,
     });
   }
 
-  const attempt = (catalogGateForPrompt: string | null, searchTimeoutMs?: number) =>
+  const attempt = (catalogGateForPrompt: CatalogGateCandidate | null, searchTimeoutMs?: number) =>
     attemptGenerateSingleCallNavigatorGuide(
       apiKey,
       originStation,
@@ -824,17 +842,14 @@ export function generateSingleCallNavigatorRun(
     );
 
   const attempt1StartedAt = Date.now();
-  const attempt1 = attempt(
-    catalogGate,
-    catalogGate ? CATALOG_FIRST_SEARCH_TIMEOUT_MS : undefined
-  );
+  const attempt1 = attempt(catalogGate);
 
   const final = attempt1.then(async (r1) => {
-    // 収録 BothHit: 経路+号車の .first があれば施設再試行しない。
-    if (r1 !== null && catalogGate) {
+    // 収録改札を案内する路線なら、経路+号車の .first があれば施設再試行しない。
+    if (r1 !== null && arrivesAtCatalogGate(r1.lines, catalogGate)) {
       console.info("[exit-quality]", {
         event: "skip_facility_retry",
-        gate: catalogGate,
+        gate: catalogGateName,
       });
       return r1;
     }
@@ -849,7 +864,7 @@ export function generateSingleCallNavigatorRun(
       console.info("[exit-quality]", {
         event: "skip_no_retry_budget",
         elapsedMs,
-        gate: catalogGate,
+        gate: catalogGateName,
       });
       return r1;
     }
@@ -860,7 +875,7 @@ export function generateSingleCallNavigatorRun(
       `[single-call-navigator] 1回目の試行で${reason}ため再試行します: origin=${originStation.stationName}, destination=${destinationStation.stationName}`
     );
     if (catalogGate) {
-      console.info("[exit-quality]", { event: "retry_null_first", gate: catalogGate });
+      console.info("[exit-quality]", { event: "retry_null_first", gate: catalogGateName });
     }
 
     let r2: SingleCallNavigatorGuide | null;

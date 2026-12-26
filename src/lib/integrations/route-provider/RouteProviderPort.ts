@@ -32,6 +32,8 @@ export interface RailRouteCandidate {
   originStationId: string;
   arrivalStationId: string;
   segments: RailSegmentCandidate[];
+  /** 到着駅に着く最後の路線。乗換駅が不明で segments を路線ごとに分けられないときも入る。 */
+  arrivalLine?: string;
   transferCount: number;
   estimatedDurationMinutes: number;
   /**

@@ -45,6 +45,21 @@ function toNamed(name: unknown, confidence: unknown, searchText: string): NamedF
   };
 }
 
+export interface SplitFacilityInput {
+  apiKey: string;
+  stationName: string;
+  stationCoordinates: Coordinates | null;
+  /** 到着駅に着く最後の路線。不明なら空文字か null。 */
+  arrivalLine: string | null;
+  destinationHint: string | null;
+}
+
+/** 到着路線のホームから使えない別会社の改札を挙げないよう、路線を条件に入れる。 */
+function arrivalLineCondition(arrivalLine: string | null): string {
+  const line = arrivalLine?.trim();
+  return line ? `到着駅には「${line}」で着く。その路線の改札内から出られるものに限る。` : "";
+}
+
 function locationHint(stationName: string, stationCoordinates: Coordinates | null, destinationHint: string | null): string {
   const coord =
     stationCoordinates !== null
@@ -54,12 +69,7 @@ function locationHint(stationName: string, stationCoordinates: Coordinates | nul
   return `${stationName}${coord}${dest}`;
 }
 
-export async function generateExitOnly(input: {
-  apiKey: string;
-  stationName: string;
-  stationCoordinates: Coordinates | null;
-  destinationHint: string | null;
-}): Promise<{ exit: NamedFacility | null; pairedGateName: string | null }> {
+export async function generateExitOnly(input: SplitFacilityInput): Promise<{ exit: NamedFacility | null; pairedGateName: string | null }> {
   const target = locationHint(input.stationName, input.stationCoordinates, input.destinationHint);
   const result = await searchAndGenerateStructuredContentWithSearchText<{
     name: string;
@@ -67,7 +77,7 @@ export async function generateExitOnly(input: {
     confidence: string;
   }>(
     input.apiKey,
-    `${target} に向かうとき、到着駅で地上へ出る公式の出口名(例: A1出口、ハチ公口)を公式サイト・構内図から1つ挙げよ。創作禁止。接続改札名が分かる場合は併記。`,
+    `${target} に向かうとき、到着駅で地上へ出る公式の出口名(例: A1出口、ハチ公口)を公式サイト・構内図から1つ挙げよ。${arrivalLineCondition(input.arrivalLine)}創作禁止。接続改札名が分かる場合は併記。`,
     "出口名を name、接続改札名があれば pairedName、確信度を confidence に入れよ。検索テキストに無い名前は空文字。",
     NAME_SCHEMA,
     MODEL,
@@ -80,12 +90,7 @@ export async function generateExitOnly(input: {
   return { exit, pairedGateName: paired?.name ?? null };
 }
 
-export async function generateGateOnly(input: {
-  apiKey: string;
-  stationName: string;
-  stationCoordinates: Coordinates | null;
-  destinationHint: string | null;
-}): Promise<{ gate: NamedFacility | null; pairedExitName: string | null }> {
+export async function generateGateOnly(input: SplitFacilityInput): Promise<{ gate: NamedFacility | null; pairedExitName: string | null }> {
   const target = locationHint(input.stationName, input.stationCoordinates, input.destinationHint);
   const result = await searchAndGenerateStructuredContentWithSearchText<{
     name: string;
@@ -93,7 +98,7 @@ export async function generateGateOnly(input: {
     confidence: string;
   }>(
     input.apiKey,
-    `${target} に向かうとき、到着駅で通る公式の改札名を公式サイト・構内図から1つ挙げよ。創作禁止。接続出口名が分かる場合は併記。`,
+    `${target} に向かうとき、到着駅で通る公式の改札名を公式サイト・構内図から1つ挙げよ。${arrivalLineCondition(input.arrivalLine)}創作禁止。接続出口名が分かる場合は併記。`,
     "改札名を name、接続出口名があれば pairedName、確信度を confidence に入れよ。検索テキストに無い名前は空文字。",
     NAME_SCHEMA,
     MODEL,
@@ -110,12 +115,7 @@ export async function generateGateOnly(input: {
  * 改札検索と出口検索を並列実行する。
  * BothHit にしてよいのは接続名が交差検証できたときだけ。
  */
-export async function generateSplitFacilityPair(input: {
-  apiKey: string;
-  stationName: string;
-  stationCoordinates: Coordinates | null;
-  destinationHint: string | null;
-}): Promise<SplitFacilityNames> {
+export async function generateSplitFacilityPair(input: SplitFacilityInput): Promise<SplitFacilityNames> {
   const [exitResult, gateResult] = await Promise.all([
     generateExitOnly(input),
     generateGateOnly(input),

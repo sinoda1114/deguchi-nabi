@@ -120,6 +120,7 @@ export class AiRouteAdapter implements RouteProviderPort {
         transferCount: onStation ? 0 : guide.transferCount,
         estimatedDurationMinutes: guide.estimatedMinutes,
         isAiGenerated: true,
+        arrivalLine: onStation ? undefined : guide.lines.at(-1),
         segments: onStation ? [] : buildSegments(guide, originStation, destinationStation),
       },
     ];

@@ -95,6 +95,7 @@ describe("AiRouteAdapter.findRailRoutes", () => {
         transferCount: 0,
         estimatedDurationMinutes: 15,
         isAiGenerated: true,
+        arrivalLine: "テスト線",
         segments: [
           {
             fromStationId: ORIGIN_STATION.stationId,

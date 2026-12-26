@@ -24,6 +24,8 @@ export interface ArrivalFacilityResolveInput {
   stationId: string;
   stationName: string;
   stationCoordinates: Coordinates | null;
+  /** 到着駅に着く最後の路線。 */
+  arrivalLine: string | null;
   destinationHint: string | null;
   destinationCoordinates: Coordinates | null;
   geminiApiKey: string;
@@ -50,6 +52,7 @@ function catalogResolveInput(
     stationId: input.stationId,
     stationCoordinates,
     destinationCoordinates: input.destinationCoordinates,
+    arrivalLine: input.arrivalLine,
     facilities: [...facilities],
   };
 }
@@ -108,7 +111,8 @@ function completeWithMapExit(
       recommendation.pair.gate,
       facilities,
       input.destinationCoordinates,
-      stationCenter
+      stationCenter,
+      input.arrivalLine
     ) ?? recommendation
   );
 }
@@ -187,6 +191,7 @@ export async function resolveArrivalFacility(
       apiKey: input.geminiApiKey,
       stationName: input.stationName,
       stationCoordinates: input.stationCoordinates,
+      arrivalLine: input.arrivalLine,
       destinationHint: input.destinationHint,
     });
     if (split.paired && split.gate && split.exit) {
@@ -220,6 +225,7 @@ export async function resolveArrivalFacility(
       apiKey: input.geminiApiKey,
       stationName: input.stationName,
       stationCoordinates: input.stationCoordinates,
+      arrivalLine: input.arrivalLine,
       destinationHint: input.destinationHint,
     });
     if (splitRetry.paired && splitRetry.gate && splitRetry.exit) {
@@ -253,6 +259,7 @@ export async function resolveArrivalFacility(
       apiKey: input.geminiApiKey,
       stationName: input.stationName,
       stationCoordinates: input.stationCoordinates,
+      arrivalLine: input.arrivalLine,
       destinationHint: input.destinationHint,
     });
     const paired =

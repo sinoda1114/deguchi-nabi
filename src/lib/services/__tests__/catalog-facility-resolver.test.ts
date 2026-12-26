@@ -5,8 +5,7 @@ import {
   normalizeStationName,
 } from "@/lib/data/station-facility-catalog";
 import {
-  catalogChosenGateNameFromStation,
-  catalogChosenGateNameOf,
+  catalogGateCandidateFromStation,
   resolveFacilityFromCatalog,
 } from "@/lib/services/catalog-facility-resolver";
 import { isScoringBothHit } from "@/lib/eval/both-hit";
@@ -29,6 +28,7 @@ describe("resolveFacilityFromCatalog 西谷→ウエチャベ", () => {
   test("道玄坂2-9-2 は西側の改札と出口の両方を confirmed にする", () => {
     const rec = resolveFacilityFromCatalog({
       stationName: "渋谷駅",
+      arrivalLine: "東急東横線",
       stationCoordinates: { lat: 35.65861, lng: 139.70111 },
       destinationCoordinates: UECHABE_DOGENZAKA.coordinates,
     }).recommendation;
@@ -46,22 +46,20 @@ describe("resolveFacilityFromCatalog 西谷→ウエチャベ", () => {
     expect(rec.pair.gate!.coordinates).toEqual({ lat: 35.6582, lng: 139.6991 });
   });
 
-  test("東側の目的地ではヒカリエ/宮益坂側を選び道玄坂を選ばない", () => {
+  test("東側の目的地で、遠い道玄坂の改札や出口に替えて案内しない", () => {
     const rec = resolveFacilityFromCatalog({
       stationName: "渋谷駅",
+      arrivalLine: "東急東横線",
       stationCoordinates: { lat: 35.65861, lng: 139.70111 },
       destinationCoordinates: { lat: 35.6582, lng: 139.7048 },
     }).recommendation;
-
-    expect(isScoringBothHit(rec)).toBe(true);
-    if (rec.state !== "confirmed") return;
-    expect(rec.pair.exit?.name === "B5出口" || rec.pair.exit?.name === "宮益坂口").toBe(true);
-    expect(rec.pair.exit?.name).not.toBe("A1出口");
+    expect(rec.state).toBe("unavailable");
   });
 
   test("目的地座標が無いときは断定せず BothHit にしない", () => {
     const rec = resolveFacilityFromCatalog({
       stationName: "渋谷駅",
+      arrivalLine: "東急東横線",
       stationCoordinates: { lat: 35.65861, lng: 139.70111 },
       destinationCoordinates: null,
     }).recommendation;
@@ -69,46 +67,40 @@ describe("resolveFacilityFromCatalog 西谷→ウエチャベ", () => {
     expect(rec.state).toBe("unavailable");
   });
 
-  test("catalogChosenGateNameOf はウエチャベで道玄坂改札を返す", () => {
-    expect(
-      catalogChosenGateNameOf({
-        stationName: "渋谷駅",
-        stationCoordinates: { lat: 35.65861, lng: 139.70111 },
-        destinationCoordinates: UECHABE_DOGENZAKA.coordinates,
-      })
-    ).toBe("道玄坂改札");
-  });
+  describe("catalogGateCandidateFromStation", () => {
+    const at = (stationName: string, latitude: number, longitude: number) => ({
+      stationId: "hr_test",
+      stationName,
+      operator: "",
+      lines: [],
+      prefecture: "",
+      latitude,
+      longitude,
+    });
+    const SHIBUYA = at("渋谷駅", 35.65861, 139.70111);
 
-  test("catalogChosenGateNameFromStation は座標が無いと null", () => {
-    expect(
-      catalogChosenGateNameFromStation(
-        {
-          stationId: "hr_shibuya",
-          stationName: "渋谷駅",
-          operator: "東急電鉄",
-          lines: ["東急東横線"],
-          prefecture: "東京都",
-          latitude: 35.65861,
-          longitude: 139.70111,
-        },
-        null
-      )
-    ).toBeNull();
-  });
+    test("ウエチャベでは、東急・東京メトロで着くときの道玄坂改札を返す", () => {
+      const candidate = catalogGateCandidateFromStation(SHIBUYA, UECHABE_DOGENZAKA.coordinates);
+      expect(candidate?.gateName).toBe("道玄坂改札");
+      expect(candidate?.lineGroup.label).toContain("東急東横線");
+    });
 
-  test("catalogChosenGateNameOf は収録の無い駅では null", () => {
-    expect(
-      catalogChosenGateNameOf({
-        stationName: "横浜駅",
-        stationCoordinates: { lat: 35.466, lng: 139.622 },
-        destinationCoordinates: { lat: 35.465, lng: 139.622 },
-      })
-    ).toBeNull();
+    test("路線を確認できていない改札が最寄りなら null", () => {
+      expect(catalogGateCandidateFromStation(SHIBUYA, { lat: 35.659, lng: 139.7034 })).toBeNull();
+    });
+
+    test("目的地の座標が無い、または収録の無い駅では null", () => {
+      expect(catalogGateCandidateFromStation(SHIBUYA, null)).toBeNull();
+      expect(
+        catalogGateCandidateFromStation(at("横浜駅", 35.466, 139.622), { lat: 35.465, lng: 139.622 })
+      ).toBeNull();
+    });
   });
 
   test("収録の無い駅は unavailable", () => {
     const rec = resolveFacilityFromCatalog({
       stationName: "横浜駅",
+      arrivalLine: "JR東海道本線",
       stationCoordinates: { lat: 35.466, lng: 139.622 },
       destinationCoordinates: { lat: 35.465, lng: 139.622 },
     }).recommendation;

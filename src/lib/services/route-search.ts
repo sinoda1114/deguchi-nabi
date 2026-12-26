@@ -447,7 +447,7 @@ export async function buildTransferAndExitSegments(
         destinationStation.operator,
         destinationStation.lines,
         originStation.stationName,
-        arrivalSegment?.line ?? "",
+        candidate.chosen.arrivalLine ?? arrivalSegment?.line ?? "",
         arrivalSegment?.direction ?? "",
         destinationHintForUnifiedGuide,
         candidate.arrivalStationCoordinates,
