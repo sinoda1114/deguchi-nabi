@@ -1,4 +1,5 @@
 import { getTursoClient } from "@/lib/store/turso-client";
+import { withTursoTimeout } from "@/lib/store/turso-timeout";
 import { isDeployedOnVercel } from "@/lib/runtime/deployment";
 
 /**
@@ -114,12 +115,14 @@ export async function claimOnce(bucket: string, expiresAtSeconds: number): Promi
 }
 
 async function incrementCounter(bucket: string, windowStart: number): Promise<number> {
-  const rs = await getTursoClient().execute(
-    `INSERT INTO rate_limit (bucket, window_start, count)
-     VALUES (?, ?, 1)
-     ON CONFLICT(bucket, window_start) DO UPDATE SET count = count + 1
-     RETURNING count`,
-    [bucket, windowStart]
+  const rs = await withTursoTimeout(
+    getTursoClient().execute(
+      `INSERT INTO rate_limit (bucket, window_start, count)
+       VALUES (?, ?, 1)
+       ON CONFLICT(bucket, window_start) DO UPDATE SET count = count + 1
+       RETURNING count`,
+      [bucket, windowStart]
+    )
   );
   const row = rs.rows[0];
   return row ? Number(row.count) : 1;

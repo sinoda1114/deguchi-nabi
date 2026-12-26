@@ -1,22 +1,15 @@
 import type { Client, InArgs, Row } from "@libsql/client/web";
 import { getTursoClient } from "./turso-client";
+import { withTursoTimeout } from "./turso-timeout";
 import type { SessionRecord, StoredUser, UserDataStore } from "./user-data-store";
 import { UserDataUnavailableError } from "./user-data-unavailable";
 import { recordIdOf, type UserRecordCollection, type UserRecords } from "./user-records";
 
-const TIMEOUT_MS = 5_000;
-
 async function query<T>(run: (client: Client) => Promise<T>): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`${TIMEOUT_MS}ms 以内に応答がありません`)), TIMEOUT_MS);
-  });
   try {
-    return await Promise.race([run(getTursoClient()), timeout]);
+    return await withTursoTimeout(run(getTursoClient()));
   } catch (error) {
     throw new UserDataUnavailableError(error);
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -161,6 +154,30 @@ export class TursoUserDataStore implements UserDataStore {
         "write"
       )
     );
+  }
+
+  async insertRecordWithinLimit<C extends UserRecordCollection>(
+    collection: C,
+    record: UserRecords[C],
+    maxPerUser: number
+  ): Promise<boolean> {
+    const rs = await execute(
+      `INSERT INTO user_records (collection, record_id, user_id, value_json, created_at)
+       SELECT ?, ?, ?, ?, ?
+       WHERE (SELECT COUNT(*) FROM user_records WHERE collection = ? AND user_id = ?) < ?
+       ON CONFLICT(collection, record_id) DO NOTHING`,
+      [
+        collection,
+        recordIdOf(collection, record),
+        record.userId,
+        JSON.stringify(record),
+        record.createdAt,
+        collection,
+        record.userId,
+        maxPerUser,
+      ]
+    );
+    return rs.rowsAffected === 1;
   }
 
   async replaceRecord<C extends UserRecordCollection>(

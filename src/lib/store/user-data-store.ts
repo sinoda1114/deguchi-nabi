@@ -43,6 +43,15 @@ export interface UserDataStore {
     record: UserRecords[C],
     options?: { keepLatest: number }
   ): Promise<void>;
+  /**
+   * 同じ ID の記録があるか、その人の記録が maxPerUser 件以上あれば、何も書かずに false を返す。
+   * 確認と書き込みを分けないので、登録が重なっても重複や上限超えは起きない。
+   */
+  insertRecordWithinLimit<C extends UserRecordCollection>(
+    collection: C,
+    record: UserRecords[C],
+    maxPerUser: number
+  ): Promise<boolean>;
   /** 同じ ID の記録を置き換える。無ければ何もしない。 */
   replaceRecord<C extends UserRecordCollection>(
     collection: C,

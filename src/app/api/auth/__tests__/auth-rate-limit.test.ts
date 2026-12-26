@@ -123,4 +123,22 @@ describe("ログインと会員登録の回数制限", () => {
     ).toBe(503);
     expect(passwordHashing.count).toBe(0);
   });
+
+  test("回数の記録が応答しないときは、5秒で打ち切り、パスワードを計算せず 503 を返す", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.useFakeTimers({ now: new Date("2026-12-26T03:00:00Z") });
+    vi.spyOn(testDb.client, "execute").mockImplementation(() => new Promise(() => {}));
+
+    const responses = Promise.all([
+      login(post(OWNER_IP, OWNER)),
+      register(post(OWNER_IP, { email: "new@example.com", password: "password123" })),
+    ]);
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    for (const response of await responses) {
+      expect(response.status).toBe(503);
+      expect((await response.json()).error).toContain("利用できません");
+    }
+    expect(passwordHashing.count).toBe(0);
+  });
 });

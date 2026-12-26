@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import type { FavoriteDestination } from "@/lib/domain/user";
 import type { FavoriteDestinationInput } from "@/lib/services/place-resolution";
 import { getUserDataStore } from "./user-data-store";
@@ -18,6 +18,13 @@ function isSameTarget(existing: FavoriteDestination, input: FavoriteDestinationI
   return false;
 }
 
+/** 同じ人の同じ目的地は同じ ID になる。登録が重なったときに、保存先が重複を弾ける。 */
+function favoriteDestinationIdOf(userId: string, input: FavoriteDestinationInput): string {
+  const targetId =
+    input.kind === "station" ? input.station.stationId : input.destination.destinationId;
+  return createHash("sha256").update(JSON.stringify([userId, input.kind, targetId])).digest("hex");
+}
+
 export async function listFavoriteDestinations(userId: string): Promise<FavoriteDestination[]> {
   return getUserDataStore().listRecords(COLLECTION, userId);
 }
@@ -34,18 +41,14 @@ export async function addFavoriteDestination(
   userId: string,
   input: FavoriteDestinationInput
 ): Promise<AddFavoriteDestinationResult> {
-  const store = getUserDataStore();
-  const userFavorites = await store.listRecords(COLLECTION, userId);
+  const findExisting = async () =>
+    (await listFavoriteDestinations(userId)).find((f) => isSameTarget(f, input));
 
-  const existing = userFavorites.find((f) => isSameTarget(f, input));
+  const existing = await findExisting();
   if (existing) return { ok: true, favoriteDestination: existing };
 
-  if (userFavorites.length >= MAX_FAVORITES_PER_USER) {
-    return { ok: false, reason: "limit_exceeded" };
-  }
-
   const base = {
-    favoriteDestinationId: randomUUID(),
+    favoriteDestinationId: favoriteDestinationIdOf(userId, input),
     userId,
     createdAt: new Date().toISOString(),
   };
@@ -54,8 +57,17 @@ export async function addFavoriteDestination(
       ? { ...base, kind: "station", station: input.station, label: input.label }
       : { ...base, kind: "place", destination: input.destination, label: input.label };
 
-  await store.insertRecord(COLLECTION, favorite);
-  return { ok: true, favoriteDestination: favorite };
+  const inserted = await getUserDataStore().insertRecordWithinLimit(
+    COLLECTION,
+    favorite,
+    MAX_FAVORITES_PER_USER
+  );
+  if (inserted) return { ok: true, favoriteDestination: favorite };
+
+  const savedMeanwhile = await findExisting();
+  return savedMeanwhile
+    ? { ok: true, favoriteDestination: savedMeanwhile }
+    : { ok: false, reason: "limit_exceeded" };
 }
 
 export async function removeFavoriteDestination(

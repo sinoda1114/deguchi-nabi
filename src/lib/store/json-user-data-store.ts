@@ -5,17 +5,29 @@ import { recordIdOf, type UserRecordCollection, type UserRecords } from "./user-
 const USERS = "users";
 const SESSIONS = "sessions";
 
+/** 小文字にそろえる前の版は、入力どおりの表記で保存していた。 */
+function findByEmail(users: StoredUser[], email: string): StoredUser | undefined {
+  return (
+    users.find((u) => u.email === email) ?? users.find((u) => u.email.toLowerCase() === email)
+  );
+}
+
+/** 前の版は履歴を新しい順に保存していたため、ファイル内の並びには頼らない。 */
+function oldestFirst<T extends { createdAt: string }>(records: T[]): T[] {
+  return records.toSorted((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
 /** ローカル開発用。Turso 未設定のときに data/*.json へ保存する。 */
 export class JsonUserDataStore implements UserDataStore {
   async insertUser(user: StoredUser): Promise<boolean> {
     const users = readCollection<StoredUser>(USERS);
-    if (users.some((u) => u.email === user.email)) return false;
+    if (findByEmail(users, user.email)) return false;
     writeCollection(USERS, [...users, user]);
     return true;
   }
 
   async findUserByEmail(email: string): Promise<StoredUser | null> {
-    return readCollection<StoredUser>(USERS).find((u) => u.email === email) ?? null;
+    return findByEmail(readCollection<StoredUser>(USERS), email) ?? null;
   }
 
   async findUserById(userId: string): Promise<StoredUser | null> {
@@ -51,7 +63,9 @@ export class JsonUserDataStore implements UserDataStore {
     userId?: string
   ): Promise<UserRecords[C][]> {
     const records = readCollection<UserRecords[C]>(collection);
-    return userId === undefined ? records : records.filter((r) => r.userId === userId);
+    return oldestFirst(
+      userId === undefined ? records : records.filter((r) => r.userId === userId)
+    );
   }
 
   async insertRecord<C extends UserRecordCollection>(
@@ -63,12 +77,25 @@ export class JsonUserDataStore implements UserDataStore {
     if (!options) return writeCollection(collection, records);
 
     const kept = new Set(
-      records.filter((r) => r.userId === record.userId).slice(-options.keepLatest)
+      oldestFirst(records.filter((r) => r.userId === record.userId)).slice(-options.keepLatest)
     );
     writeCollection(
       collection,
       records.filter((r) => r.userId !== record.userId || kept.has(r))
     );
+  }
+
+  async insertRecordWithinLimit<C extends UserRecordCollection>(
+    collection: C,
+    record: UserRecords[C],
+    maxPerUser: number
+  ): Promise<boolean> {
+    const records = readCollection<UserRecords[C]>(collection);
+    const recordId = recordIdOf(collection, record);
+    if (records.some((r) => recordIdOf(collection, r) === recordId)) return false;
+    if (records.filter((r) => r.userId === record.userId).length >= maxPerUser) return false;
+    writeCollection(collection, [...records, record]);
+    return true;
   }
 
   async replaceRecord<C extends UserRecordCollection>(
