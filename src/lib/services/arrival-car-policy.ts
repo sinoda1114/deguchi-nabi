@@ -1,6 +1,6 @@
 import type { FacilityRecommendation, UniqueChosenGate } from "@/lib/domain/facility-recommendation";
 import { uniqueChosenGateOf } from "@/lib/domain/facility-recommendation";
-import type { BoardingPosition, Station } from "@/lib/domain/station";
+import type { BoardingPosition } from "@/lib/domain/station";
 import type { Confidence } from "@/lib/domain/confidence";
 import type { RailSegmentCandidate } from "@/lib/integrations/route-provider/RouteProviderPort";
 import type { StationProviderPort } from "@/lib/integrations/station-provider/StationProviderPort";
@@ -43,19 +43,20 @@ export function arrivalCarPolicyFrom(result: {
 export async function resolveArrivalSegmentBoarding(
   policy: ArrivalCarPolicy,
   stationProvider: StationProviderPort,
-  fromStation: Station | null,
-  toStation: Station | null,
+  fromStationName: string | null,
+  arrivalStationName: string,
   rail: RailSegmentCandidate
 ): Promise<UnifiedBoardingPosition | BoardingPosition | null> {
   if (policy.type === "unified") return policy.position;
-  if (policy.type === "none" || !fromStation) return null;
+  if (policy.type === "none" || fromStationName === null) return null;
+  const fromStationId = rail.fromStationId ?? "";
   if (policy.type === "forGate") {
     if (!stationProvider.getBoardingForChosenGate) return null;
     return stationProvider.getBoardingForChosenGate(
       {
-        fromStationId: rail.fromStationId,
-        fromStationName: fromStation.stationName,
-        arrivalStationName: toStation?.stationName ?? rail.toStationId,
+        fromStationId,
+        fromStationName,
+        arrivalStationName,
         platformId: rail.platformId,
         line: rail.line,
         direction: rail.direction,
@@ -64,8 +65,8 @@ export async function resolveArrivalSegmentBoarding(
     );
   }
   return stationProvider.getBoardingPosition(
-    rail.fromStationId,
-    fromStation.stationName,
+    fromStationId,
+    fromStationName,
     rail.platformId,
     rail.line,
     rail.direction

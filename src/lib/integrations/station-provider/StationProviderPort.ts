@@ -74,7 +74,7 @@ export interface StationProviderPort {
    * 任意メソッド(council議論2026-07-20)。accessibleモード以外で試す。未実装の
    * アダプターは単に呼ばれない(既存のgetArrivalGuideNarrativeStepsと同方針)。
    *
-   * originLine/originDirectionは乗車位置(号車・ドア位置)の決定に使う
+   * arrivalLine(到着駅に着く最後の路線)/originDirectionは乗車位置(号車・ドア位置)の決定に使う
    * (2026-07-20追加、fix/unified-guide-boarding-and-operator-disambiguation)。
    *
    * originStationIdは2026-07-21追加(単一呼び出し方式、single-call-navigator.ts)。
@@ -88,7 +88,7 @@ export interface StationProviderPort {
     operator: string,
     lines: string[],
     originStationName: string,
-    originLine: string,
+    arrivalLine: string,
     originDirection: string,
     destinationHint: string | null,
     stationCoordinates: Coordinates | null,

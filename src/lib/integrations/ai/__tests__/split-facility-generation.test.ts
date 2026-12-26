@@ -23,6 +23,7 @@ describe("generateSplitFacilityPair", () => {
       apiKey: "k",
       stationName: "渋谷駅",
       stationCoordinates: { lat: 35.658, lng: 139.701 },
+      arrivalLine: "東急東横線",
       destinationHint: "ウエチャベ",
     });
     expect(pair.exit?.name).toBe("A1出口");
@@ -40,6 +41,7 @@ describe("generateSplitFacilityPair", () => {
       apiKey: "k",
       stationName: "渋谷駅",
       stationCoordinates: null,
+      arrivalLine: "東急東横線",
       destinationHint: null,
     });
     expect(pair.exit).toBeNull();
@@ -61,10 +63,27 @@ describe("generateSplitFacilityPair", () => {
       apiKey: "k",
       stationName: "渋谷駅",
       stationCoordinates: null,
+      arrivalLine: "東急東横線",
       destinationHint: "ウエチャベ",
     });
     expect(pair.paired).toBe(false);
     expect(pair.exit?.name).toBe("A1出口");
     expect(pair.gate?.name).toBe("ヒカリエ改札");
+  });
+
+  test("改札と出口の両方の検索に、到着路線の条件を入れる", async () => {
+    const search = vi.mocked(searchAndGenerateStructuredContentWithSearchText);
+    search.mockReset();
+    search.mockResolvedValue(null);
+    await generateSplitFacilityPair({
+      apiKey: "k",
+      stationName: "渋谷駅",
+      stationCoordinates: null,
+      arrivalLine: "JR山手線",
+      destinationHint: "道玄坂の店",
+    });
+    const prompts = search.mock.calls.map((call) => String(call[1]));
+    expect(prompts).toHaveLength(2);
+    for (const prompt of prompts) expect(prompt).toContain("「JR山手線」で着く");
   });
 });

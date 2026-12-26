@@ -12,14 +12,17 @@ interface RouteBoardingStatProps {
  */
 export async function RouteBoardingStat({ trainSegmentsPromise }: RouteBoardingStatProps) {
   const trainSegments = await trainSegmentsPromise;
-  const firstBoarding = trainSegments.find((s) => s.boardingPosition)?.boardingPosition ?? null;
+  const boardingSegment = trainSegments.find((s) => s.boardingPosition);
+  const firstBoarding = boardingSegment?.boardingPosition;
+  const boardingStation =
+    trainSegments.length > 1 && boardingSegment ? `${boardingSegment.from}から・` : "";
 
   return (
     <OverviewStat
       icon="car"
       label="乗車位置"
       primary={firstBoarding ? `${firstBoarding.carNumber}号車` : "確認できません"}
-      secondary={firstBoarding?.doorPosition}
+      secondary={firstBoarding ? `${boardingStation}${firstBoarding.doorPosition}` : undefined}
     />
   );
 }

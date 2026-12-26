@@ -37,7 +37,7 @@ describe("pairConfirmedGateWithMapExit", () => {
       mapExit("西口", center.lat, center.lng - 0.001),
       mapExit("東口", center.lat, center.lng + 0.001),
     ];
-    const rec = pairConfirmedGateWithMapExit(gate, facilities, destEast, center);
+    const rec = pairConfirmedGateWithMapExit(gate, facilities, destEast, center, null);
     expect(rec).not.toBeNull();
     expect(isScoringBothHit(rec!)).toBe(true);
     if (rec?.state === "confirmed") {
@@ -56,7 +56,7 @@ describe("pairConfirmedGateWithMapExit", () => {
       ...mapExit("東口", center.lat, center.lng + 0.001),
       provenance: "ai_inferred",
     };
-    expect(pairConfirmedGateWithMapExit(gate, [aiExit], destEast, center)).toBeNull();
+    expect(pairConfirmedGateWithMapExit(gate, [aiExit], destEast, center, null)).toBeNull();
   });
 });
 

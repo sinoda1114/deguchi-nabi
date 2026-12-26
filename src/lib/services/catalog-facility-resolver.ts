@@ -1,26 +1,36 @@
-import {
-  uniqueChosenGateOf,
-  type NamedFacility,
-  type FacilityRecommendation,
+import type {
+  NamedFacility,
+  FacilityRecommendation,
 } from "@/lib/domain/facility-recommendation";
 import type { Coordinates, Station, StationFacility } from "@/lib/domain/station";
 import {
   catalogStationNameFrom,
+  confirmedGateLineGroup,
+  isConfirmedGateForLine,
   lookupCatalogStation,
+  type ArrivalLineGroup,
 } from "@/lib/data/station-facility-catalog";
-import { isScoringBothHit } from "@/lib/eval/both-hit";
 import {
   linkedGateForExit,
   resolveExitRecommendation,
 } from "@/lib/services/facility-coordinate-selection";
 
-export interface CatalogResolveInput {
+interface CatalogExitInput {
   stationName: string;
   stationId?: string;
   stationCoordinates: Coordinates | null;
   destinationCoordinates: Coordinates | null;
   facilities?: readonly StationFacility[];
 }
+
+export interface CatalogResolveInput extends CatalogExitInput {
+  /** 到着駅に着く最後の路線。不明なら null。 */
+  arrivalLine: string | null;
+}
+
+type CatalogExitSelection =
+  | { exit: StationFacility; facilities: StationFacility[] }
+  | { exit: null; facilities: StationFacility[]; reason: string };
 
 export interface CatalogResolveResult {
   recommendation: FacilityRecommendation;
@@ -40,12 +50,7 @@ function unavailable(reason: string): FacilityRecommendation {
   return { state: "unavailable", reason };
 }
 
-/**
- * 収録(または OSM マージ後)の StationFacility[] から改札・出口の組を選ぶ。
- * confirmed は明示リンク(connectedGateId)で両方揃ったときだけ。
- * 片方だけの confirmed は部分表示用で、合格線には数えない。
- */
-export function resolveFacilityFromCatalog(input: CatalogResolveInput): CatalogResolveResult {
+function selectCatalogExit(input: CatalogExitInput): CatalogExitSelection {
   const facilities =
     input.facilities !== undefined
       ? [...input.facilities]
@@ -59,14 +64,11 @@ export function resolveFacilityFromCatalog(input: CatalogResolveInput): CatalogR
         })();
 
   if (facilities.length === 0) {
-    return { recommendation: unavailable("改札・出口の収録データがありません"), facilities };
+    return { exit: null, facilities, reason: "改札・出口の収録データがありません" };
   }
 
   if (!input.destinationCoordinates) {
-    return {
-      recommendation: unavailable("目的地座標が無いため収録データでは断定しません"),
-      facilities,
-    };
+    return { exit: null, facilities, reason: "目的地座標が無いため収録データでは断定しません" };
   }
 
   const row = lookupCatalogStation(
@@ -82,27 +84,49 @@ export function resolveFacilityFromCatalog(input: CatalogResolveInput): CatalogR
   );
 
   if (exitRec.tier === "approximate") {
-    return {
-      recommendation: unavailable("収録出口が目的地の方角をカバーしていません"),
-      facilities,
-    };
+    return { exit: null, facilities, reason: "収録出口が目的地の方角をカバーしていません" };
   }
 
   if (exitRec.tier !== "exact" || exitRec.exit === null) {
     return {
-      recommendation: unavailable("目的地側の出口を収録データから特定できませんでした"),
+      exit: null,
       facilities,
+      reason: "目的地側の出口を収録データから特定できませんでした",
     };
   }
 
-  const gate = linkedGateForExit(facilities, exitRec.exit);
+  return { exit: exitRec.exit, facilities };
+}
+
+/**
+ * 収録(または OSM マージ後)の StationFacility[] から改札・出口の組を選ぶ。
+ * confirmed は明示リンク(connectedGateId)で両方揃ったときだけ。
+ * 片方だけの confirmed は部分表示用で、合格線には数えない。
+ *
+ * 最寄り出口の改札が到着路線の改札でないときは、次に近い収録出口へは替えない。
+ * 収録は駅の出口すべてではなく、遠い出口を最適として案内してしまうため。
+ */
+export function resolveFacilityFromCatalog(input: CatalogResolveInput): CatalogResolveResult {
+  const selection = selectCatalogExit(input);
+  const { exit, facilities } = selection;
+  if (exit === null) {
+    return { recommendation: unavailable(selection.reason), facilities };
+  }
+
+  const gate = linkedGateForExit(facilities, exit);
   if (gate) {
+    if (!isConfirmedGateForLine(gate.facilityId, input.arrivalLine)) {
+      return {
+        recommendation: unavailable("収録改札が到着路線の改札だと確認できませんでした"),
+        facilities,
+      };
+    }
     return {
       recommendation: {
         state: "confirmed",
         pair: {
           gate: toNamed(gate),
-          exit: toNamed(exitRec.exit),
+          exit: toNamed(exit),
           reason: "目的地座標に最も近い収録出口と、その接続改札",
         },
       },
@@ -113,29 +137,27 @@ export function resolveFacilityFromCatalog(input: CatalogResolveInput): CatalogR
   return {
     recommendation: {
       state: "confirmed",
-      pair: { gate: null, exit: toNamed(exitRec.exit), reason: "出口は収録できたが接続改札の明示リンクが無い" },
+      pair: { gate: null, exit: toNamed(exit), reason: "出口は収録できたが接続改札の明示リンクが無い" },
     },
     facilities,
   };
 }
 
-/**
- * 収録だけで BothHit したときの改札名。Gemini 経路生成の号車ヒントと
- * 施設再試行スキップに使う。OSM / 分割生成は見ない（経路ヘッダ開始前の同期判定）。
- */
-export function catalogChosenGateNameOf(input: CatalogResolveInput): string | null {
-  const { recommendation } = resolveFacilityFromCatalog(input);
-  if (!isScoringBothHit(recommendation)) return null;
-  return uniqueChosenGateOf(recommendation)?.name ?? null;
+/** 到着路線が lineGroup のときに限り、収録データで決まる改札。 */
+export interface CatalogGateCandidate {
+  gateName: string;
+  lineGroup: ArrivalLineGroup;
 }
 
-/** 到着駅と目的地座標から、収録 BothHit の改札名だけを取る。 */
-export function catalogChosenGateNameFromStation(
+/**
+ * 到着駅と目的地座標から、収録データで決まりうる改札を選ぶ。
+ * 経路生成の前で到着路線がまだ分からないため、路線の条件を付けて返す。
+ */
+export function catalogGateCandidateFromStation(
   destinationStation: Station,
   destinationPlaceCoordinates: Coordinates | null
-): string | null {
-  if (!destinationPlaceCoordinates) return null;
-  return catalogChosenGateNameOf({
+): CatalogGateCandidate | null {
+  const { exit, facilities } = selectCatalogExit({
     stationName: destinationStation.stationName,
     stationId: destinationStation.stationId,
     stationCoordinates: {
@@ -144,4 +166,7 @@ export function catalogChosenGateNameFromStation(
     },
     destinationCoordinates: destinationPlaceCoordinates,
   });
+  const gate = linkedGateForExit(facilities, exit);
+  const lineGroup = gate && confirmedGateLineGroup(gate.facilityId);
+  return gate && lineGroup ? { gateName: gate.name, lineGroup } : null;
 }

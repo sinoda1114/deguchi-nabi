@@ -18,6 +18,7 @@ import {
 const BASE_INPUT = {
   stationName: "栄駅",
   stationCoordinates: { lat: 35.17, lng: 136.908 },
+  arrivalLine: "名城線",
   destinationHint: "焼肉ワガママ気まま",
   destinationCoordinates: { lat: 35.169, lng: 136.907 },
   geminiApiKey: "test-key",
@@ -40,7 +41,7 @@ describe("enrichPartialFacilityPair", () => {
       pairedGateName: "西改札口",
     });
 
-    const result = await enrichPartialFacilityPair(BASE_INPUT, {
+    const { recommendation: result } = await enrichPartialFacilityPair(BASE_INPUT, {
       state: "confirmed",
       pair: {
         gate: {
@@ -73,9 +74,10 @@ describe("enrichPartialFacilityPair", () => {
       gate: null,
       exit: null,
       paired: false,
+      pairedGateName: null,
     });
 
-    const result = await enrichPartialFacilityPair(BASE_INPUT, {
+    const { recommendation: result } = await enrichPartialFacilityPair(BASE_INPUT, {
       state: "confirmed",
       pair: {
         gate: {
@@ -116,6 +118,7 @@ describe("enrichPartialFacilityPair", () => {
         provenance: "ai_inferred",
       },
       paired: true,
+      pairedGateName: "矢場改札",
     });
 
     const partial = {
@@ -132,7 +135,7 @@ describe("enrichPartialFacilityPair", () => {
     };
 
     const result = await enrichPartialFacilityPair(BASE_INPUT, partial);
-    expect(isScoringBothHit(result)).toBe(false);
-    expect(result).toEqual(partial);
+    expect(isScoringBothHit(result.recommendation)).toBe(false);
+    expect(result).toEqual({ recommendation: partial, rejectedExitName: "8番出入口" });
   });
 });

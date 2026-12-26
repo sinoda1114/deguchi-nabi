@@ -2,7 +2,6 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   buildNavigatorSearchPrompt,
   buildSharedGuideCacheKey,
-  CATALOG_FIRST_SEARCH_TIMEOUT_MS,
   generateSingleCallNavigatorGuide,
   generateSingleCallNavigatorRun,
   getSharedSingleCallNavigatorGuide,
@@ -15,6 +14,7 @@ import {
 } from "../single-call-navigator";
 import type { Station } from "@/lib/domain/station";
 import { UECHABE_DOGENZAKA } from "@/lib/eval/exit-quality-gate";
+import { catalogGateCandidateFromStation } from "@/lib/services/catalog-facility-resolver";
 import { ON_STATION_RAIL_LINE_LABEL } from "@/lib/integrations/route-provider/same-station-route";
 
 const searchAndGenerateStructuredContentWithSearchText = vi.fn();
@@ -115,25 +115,25 @@ describe("buildNavigatorSearchPrompt", () => {
     expect(prompt).toContain("確証ありと判断するための条件");
   });
 
-  test("収録確定の改札があるとき号車をその改札基準にし施設選定ブロックを出さない", () => {
+  test("収録改札は到着路線の条件つきで伝え、ほかの路線のための選定手順も残す", () => {
+    const candidate = catalogGateCandidateFromStation(SHIBUYA, UECHABE_DOGENZAKA.coordinates);
     const prompt = buildNavigatorSearchPrompt(
       NISHIYA,
       SHIBUYA,
       "ウエチャベ",
       UECHABE_DOGENZAKA.coordinates,
-      "道玄坂改札"
+      candidate
     );
-    expect(prompt).toContain("収録データで「道玄坂改札」に確定");
-    expect(prompt).toContain("改札名・出口名の選定・比較・逆算は行わず");
-    expect(prompt).toContain("改札が確定していても検索自体を省略してはならない");
-    expect(prompt).not.toContain("目的地からの逆算");
-    expect(prompt).not.toContain("複数改札がある駅での比較");
+    expect(prompt).toContain("最後の路線が東急東横線・");
+    expect(prompt).toContain("収録データの「道玄坂改札」に確定");
+    expect(prompt).toContain("それ以外の路線で着くときは「道玄坂改札」を前提にせず");
+    expect(prompt).toContain("目的地からの逆算");
     expect(prompt).not.toContain("ハチ公改札");
   });
 
   test("収録改札が無いときは施設選定条項を足さない", () => {
     const prompt = buildNavigatorSearchPrompt(NISHIYA, SHIBUYA, "ウエチャベ");
-    expect(prompt).not.toContain("【収録確定の改札】");
+    expect(prompt).not.toContain("【収録済みの改札】");
     expect(prompt).toContain("目的地からの逆算");
   });
 
@@ -145,7 +145,7 @@ describe("buildNavigatorSearchPrompt", () => {
       UECHABE_DOGENZAKA.coordinates,
       null
     );
-    expect(prompt).not.toContain("【収録確定の改札】");
+    expect(prompt).not.toContain("【収録済みの改札】");
     expect(prompt).toContain("目的地からの逆算");
   });
 });
@@ -250,6 +250,67 @@ describe("generateSingleCallNavigatorGuide", () => {
       doorPosition: "1番ドア",
       reason: "階段が近いため",
       confidenceLevel: "low",
+    });
+  });
+
+  describe("乗換駅", () => {
+    const TRANSFER_TEXT =
+      "相鉄本線で横浜へ行き、横浜駅で東急東横線に乗り換える。東急東横線は8号車が改札に近い。";
+    const at = (name: string) => ({ alightStation: name, boardStation: name });
+    const raw = (overrides: object) => ({
+      lines: ["相鉄本線", "東急東横線"],
+      transferCount: 1,
+      estimatedMinutes: 50,
+      ...overrides,
+    });
+    const transferStationsOf = async (overrides: object, searchText = TRANSFER_TEXT) => {
+      searchAndGenerateStructuredContentWithSearchText.mockResolvedValue(
+        mockResult(raw(overrides), searchText)
+      );
+      const guide = await generateSingleCallNavigatorGuide("key", NISHIYA, SHIBUYA, "ウエチャベ");
+      return guide?.transferStationNames;
+    };
+
+    test("本文と全角半角の書き方が違うだけの乗換駅は落とさない", async () => {
+      expect(
+        await transferStationsOf({ transferStations: [at("YRP野比")] }, "ＹＲＰ野比駅で乗り換える。")
+      ).toEqual(["YRP野比駅"]);
+      expect(
+        await transferStationsOf({ transferStations: [at("ＹＲＰ野比")] }, "ＹＲＰ野比駅で乗り換える。")
+      ).toEqual(["YRP野比駅"]);
+    });
+
+    test("別の駅名の一部として出てくるだけの駅は採らない", async () => {
+      expect(
+        await transferStationsOf({ transferStations: [at("横浜")] }, "新横浜駅で乗り換える。")
+      ).toBeNull();
+      expect(
+        await transferStationsOf(
+          { transferStations: [at("横浜")] },
+          "新横浜駅は通らず、横浜駅で乗り換える。"
+        )
+      ).toEqual(["横浜駅"]);
+    });
+
+    test("本文にある乗換駅を駅名に揃えて返す", async () => {
+      expect(await transferStationsOf({ transferStations: [at("横浜")] })).toEqual(["横浜駅"]);
+      expect(await transferStationsOf({ transferStations: [at("横浜駅")] })).toEqual(["横浜駅"]);
+    });
+
+    test("乗換が無ければ空配列を返す", async () => {
+      expect(await transferStationsOf({ lines: ["相鉄本線"], transferCount: 0 })).toEqual([]);
+    });
+
+    test.each([
+      ["乗換駅が無い", {}],
+      ["本文に無い駅", { transferStations: [at("武蔵小杉")] }],
+      ["乗換回数と数が合わない", { transferStations: [at("横浜")], transferCount: 2 }],
+      ["路線の数が合わない", { transferStations: [at("横浜")], lines: ["相鉄本線"] }],
+      ["出発駅と同じ", { transferStations: [at("西谷")] }],
+      ["別の駅へ歩いて乗り換える", { transferStations: [{ alightStation: "横浜", boardStation: "西谷" }] }],
+      ["形が違う", { transferStations: [1] }],
+    ])("%s ときは未確認(null)にする", async (_label, overrides) => {
+      expect(await transferStationsOf(overrides)).toBeNull();
     });
   });
 
@@ -510,7 +571,7 @@ describe("generateSingleCallNavigatorGuide", () => {
   test("収録改札があるとき facility unavailable でも施設再試行しない(経路の .first を維持)", async () => {
     searchAndGenerateStructuredContentWithSearchText.mockResolvedValue(
       mockResult({
-        lines: ["相鉄本線"],
+        lines: ["東急東横線"],
         transferCount: 0,
         estimatedMinutes: 13,
         boardingCarNumber: 8,
@@ -529,12 +590,25 @@ describe("generateSingleCallNavigatorGuide", () => {
     );
 
     expect(searchAndGenerateStructuredContentWithSearchText).toHaveBeenCalledTimes(1);
-    expect(searchAndGenerateStructuredContentWithSearchText.mock.calls[0]?.[6]).toBe(
-      CATALOG_FIRST_SEARCH_TIMEOUT_MS
-    );
-    expect(result?.lines).toEqual(["相鉄本線"]);
+    expect(result?.lines).toEqual(["東急東横線"]);
     expect(result?.boarding?.carNumber).toBe(8);
     expect(result?.facility.state).toBe("unavailable");
+  });
+
+  test("収録改札の路線と違う路線で着くときは、改札・出口が無ければ再試行する", async () => {
+    searchAndGenerateStructuredContentWithSearchText.mockResolvedValue(
+      mockResult({ lines: ["JR山手線"], transferCount: 0, estimatedMinutes: 13 })
+    );
+
+    await generateSingleCallNavigatorGuide(
+      "key",
+      NISHIYA,
+      SHIBUYA,
+      "ウエチャベ",
+      UECHABE_DOGENZAKA.coordinates
+    );
+
+    expect(searchAndGenerateStructuredContentWithSearchText).toHaveBeenCalledTimes(2);
   });
 
   test("収録改札があっても 1 回目が null なら経路再試行する", async () => {
@@ -555,17 +629,17 @@ describe("generateSingleCallNavigatorGuide", () => {
 
     const firstPrompt = String(searchAndGenerateStructuredContentWithSearchText.mock.calls[0]?.[1]);
     const retryPrompt = String(searchAndGenerateStructuredContentWithSearchText.mock.calls[1]?.[1]);
-    expect(firstPrompt).toContain("【収録確定の改札】");
-    expect(retryPrompt).not.toContain("【収録確定の改札】");
+    expect(firstPrompt).toContain("【収録済みの改札】");
+    expect(retryPrompt).not.toContain("【収録済みの改札】");
     expect(retryPrompt).toContain("目的地からの逆算");
   });
 
-  test("収録1回目が70sでnullでも残り予算で再試行し first がそれを待つ", async () => {
+  test("収録改札の候補があり、1回目が70sでnullでも残り予算で再試行し first がそれを待つ", async () => {
     let now = 1_000_000;
     vi.spyOn(Date, "now").mockImplementation(() => now);
     searchAndGenerateStructuredContentWithSearchText
       .mockImplementationOnce(async () => {
-        now += CATALOG_FIRST_SEARCH_TIMEOUT_MS;
+        now += 70_000;
         return null;
       })
       .mockImplementationOnce(async () => {
@@ -584,7 +658,7 @@ describe("generateSingleCallNavigatorGuide", () => {
     expect(first?.lines).toEqual(["相鉄・東急直通線"]);
     expect(searchAndGenerateStructuredContentWithSearchText).toHaveBeenCalledTimes(2);
     expect(searchAndGenerateStructuredContentWithSearchText.mock.calls[1]?.[6]).toBe(
-      retrySearchTimeoutMs(CATALOG_FIRST_SEARCH_TIMEOUT_MS)
+      retrySearchTimeoutMs(70_000)
     );
     vi.mocked(Date.now).mockRestore();
   });
@@ -766,6 +840,7 @@ describe("generateSingleCallNavigatorGuide", () => {
 const SHARED_GUIDE_OK: SingleCallNavigatorGuide = {
   lines: ["相鉄本線"],
   transferCount: 0,
+  transferStationNames: [],
   estimatedMinutes: 35,
   arrivalPlatformNumber: null,
   boarding: {
@@ -906,6 +981,7 @@ describe("isRouteConsistent", () => {
   ): SingleCallNavigatorGuide => ({
     lines,
     transferCount,
+    transferStationNames: [],
     estimatedMinutes: 35,
     arrivalPlatformNumber: platform,
     boarding: null,
@@ -1017,6 +1093,7 @@ describe("selectFinalGuide", () => {
   ): SingleCallNavigatorGuide => ({
     lines,
     transferCount,
+    transferStationNames: [],
     estimatedMinutes: 35,
     arrivalPlatformNumber: platform,
     boarding: null,
@@ -1077,6 +1154,43 @@ describe("selectFinalGuide", () => {
     const first = createGuide(["相鉄本線"], 0, null, "unavailable");
     const second = createGuide(["東急東横線"], 0, null, "confirmed");
     expect(await selectFinalGuide(first, second)).toBe(first);
+  });
+
+  describe("乗換駅", () => {
+    const boarding = {
+      carNumber: 3,
+      doorPosition: "前方",
+      reason: "階段に近い",
+      confidenceLevel: "medium" as const,
+    };
+    const via = (
+      stations: string[] | null,
+      facilityState: "unavailable" | "confirmed"
+    ): SingleCallNavigatorGuide => ({
+      ...createGuide(["相鉄本線", "東急東横線"], 1, "3", facilityState),
+      transferStationNames: stations,
+      boarding,
+    });
+
+    test("乗換駅が違えば別の経路とみなし、1回目を維持する", async () => {
+      const first = via(["横浜駅"], "unavailable");
+      expect(await selectFinalGuide(first, via(["日吉駅"], "confirmed"))).toBe(first);
+    });
+
+    test("乗換駅が同じなら2回目の号車も使う", async () => {
+      const result = await selectFinalGuide(
+        via(["横浜駅"], "unavailable"),
+        via(["横浜駅"], "confirmed")
+      );
+      expect(result?.facility.state).toBe("confirmed");
+      expect(result?.boarding).toEqual(boarding);
+    });
+
+    test("2回目の乗換駅が不明なら、改札だけ使い号車は使わない", async () => {
+      const result = await selectFinalGuide(via(["横浜駅"], "unavailable"), via(null, "confirmed"));
+      expect(result?.facility.state).toBe("confirmed");
+      expect(result?.boarding).toBeNull();
+    });
   });
 
   test("経路一致 & 改善（unavailable→confirmed）なら2回目のfacilityを採用", async () => {

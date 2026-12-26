@@ -15,7 +15,7 @@ vi.mock("@/lib/integrations/osm/osm-subway-entrances", async () => {
 });
 
 vi.mock("@/lib/integrations/ai/split-facility-generation", () => ({
-  generateSplitFacilityPair: vi.fn(async () => ({ gate: null, exit: null, paired: false })),
+  generateSplitFacilityPair: vi.fn(async () => ({ gate: null, exit: null, paired: false, pairedGateName: null })),
   generateExitOnly: vi.fn(async () => ({ exit: null, pairedGateName: null })),
   generateGateOnly: vi.fn(async () => ({ gate: null, pairedExitName: null })),
 }));
@@ -59,7 +59,7 @@ describe("mergeFacilityPartials", () => {
 describe("resolveArrivalFacility", () => {
   beforeEach(() => {
     vi.mocked(generateSplitFacilityPair).mockClear();
-    vi.mocked(generateSplitFacilityPair).mockResolvedValue({ gate: null, exit: null, paired: false });
+    vi.mocked(generateSplitFacilityPair).mockResolvedValue({ gate: null, exit: null, paired: false, pairedGateName: null });
     vi.mocked(generateExitOnly).mockClear();
     vi.mocked(generateExitOnly).mockResolvedValue({ exit: null, pairedGateName: null });
     vi.mocked(fetchOsmSubwayEntrances).mockClear();
@@ -75,6 +75,7 @@ describe("resolveArrivalFacility", () => {
       stationId: "hr_渋谷_139.7016_35.6580",
       stationName: "渋谷駅",
       stationCoordinates: { lat: 35.65861, lng: 139.70111 },
+      arrivalLine: "東急東横線",
       destinationHint: UECHABE_DOGENZAKA.label,
       destinationCoordinates: UECHABE_DOGENZAKA.coordinates,
       geminiApiKey: "test-key",
@@ -100,6 +101,7 @@ describe("resolveArrivalFacility", () => {
       stationId: "st_yokohama",
       stationName: "横浜駅",
       stationCoordinates: { lat: 35.466, lng: 139.622 },
+      arrivalLine: "JR線",
       destinationHint: "カフェ",
       destinationCoordinates: { lat: 35.465, lng: 139.622 },
       geminiApiKey: "test-key",
@@ -133,6 +135,7 @@ describe("resolveArrivalFacility", () => {
       stationId: "hr_大宮_139.6241_35.9064",
       stationName: "大宮駅",
       stationCoordinates: { lat: 35.9064, lng: 139.6241 },
+      arrivalLine: "JR線",
       destinationHint: "店",
       destinationCoordinates: { lat: 35.9065, lng: 139.626 },
       geminiApiKey: "test-key",
@@ -172,6 +175,7 @@ describe("resolveArrivalFacility", () => {
       stationId: "hr_栄_136.9080_35.1700",
       stationName: "栄駅",
       stationCoordinates: { lat: 35.17, lng: 136.908 },
+      arrivalLine: "JR線",
       destinationHint: "焼肉ワガママ気まま",
       destinationCoordinates: { lat: 35.169, lng: 136.907 },
       geminiApiKey: "test-key",
@@ -194,6 +198,7 @@ describe("resolveArrivalFacility", () => {
       stationId: "hr_渋谷_139.7016_35.6580",
       stationName: "渋谷駅",
       stationCoordinates: { lat: 35.65861, lng: 139.70111 },
+      arrivalLine: "JR線",
       destinationHint: null,
       destinationCoordinates: null,
       geminiApiKey: "test-key",
