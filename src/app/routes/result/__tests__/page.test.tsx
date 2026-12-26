@@ -73,6 +73,25 @@ describe("RouteResultPage", () => {
     expect(checkRoutesSearchRateLimitMock).not.toHaveBeenCalled();
   });
 
+  test("バリアフリーは検索せずに確認できないと案内し、再試行も勧めない", async () => {
+    const { default: RouteResultPage } = await import("@/app/routes/result/page");
+
+    const element = await RouteResultPage({
+      searchParams: Promise.resolve({
+        originType: "home_station",
+        destinationType: "station",
+        destinationId: YOKOHAMA,
+        mode: "accessible",
+      }),
+    });
+    const html = renderToStaticMarkup(element);
+
+    expect(html).toContain("バリアフリー経路を確認できません");
+    expect(html).toContain("駅係員");
+    expect(html).not.toContain("もう一度検索");
+    expect(checkRoutesSearchRateLimitMock).not.toHaveBeenCalled();
+  });
+
   test("レートリミット超過時はAI呼び出しへ進まずエラー画面を表示する", async () => {
     checkRoutesSearchRateLimitMock.mockResolvedValue({ kind: "limited", retryAfterSeconds: 42 });
     const { default: RouteResultPage } = await import("@/app/routes/result/page");
@@ -137,6 +156,17 @@ describe("RouteResultPage", () => {
 
       expect(html).toContain("ロボットでないことを確認しています");
       expect(checkRoutesSearchRateLimitMock).not.toHaveBeenCalled();
+    });
+
+    test("バリアフリーでは Turnstile を求めずに確認できないと案内する", async () => {
+      const { default: RouteResultPage } = await import("@/app/routes/result/page");
+
+      const html = renderToStaticMarkup(
+        await RouteResultPage({ searchParams: Promise.resolve({ ...PARAMS, mode: "accessible" }) })
+      );
+
+      expect(html).toContain("バリアフリー経路を確認できません");
+      expect(html).not.toContain("ロボットでないことを確認しています");
     });
 
     test("サイトキーが未設定なら停止中の案内を出す", async () => {

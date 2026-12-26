@@ -52,6 +52,9 @@ export interface RailRouteCandidate {
 }
 
 export interface RouteProviderPort {
+  /** 返す経路がすべて AI 生成なら true。段差やエレベーターの根拠にはならない。 */
+  readonly onlyAiGenerated?: boolean;
+
   /**
    * destinationHintは目的地施設名(place由来の目的地のみ)。単一呼び出し方式
    * (single-call-navigator.ts)では、経路自体の検索と改札・出口の検索を1回の

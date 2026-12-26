@@ -125,6 +125,18 @@ export type ResolveRouteCandidateResult =
   | RouteCandidateResult
   | { ok: false; reason: string };
 
+const ACCESSIBLE_UNAVAILABLE_MESSAGE =
+  "バリアフリー経路を確認できません。現在はどの区間でも、段差やエレベーターの有無を確かめられる情報がなく、安全な案内ができません。駅係員への確認をおすすめします。";
+
+export function unavailableModeReason(
+  mode: RouteMode,
+  routeProvider: RouteProviderPort
+): string | null {
+  return mode === "accessible" && routeProvider.onlyAiGenerated
+    ? ACCESSIBLE_UNAVAILABLE_MESSAGE
+    : null;
+}
+
 /**
  * 経路候補を取得し、モードに応じて最適な候補を選ぶ。
  * (searchRouteGuide の先頭部分をそのまま抽出したもの)
@@ -133,6 +145,9 @@ export async function resolveRouteCandidate(
   input: RouteSearchInput,
   deps: RouteSearchDeps
 ): Promise<ResolveRouteCandidateResult> {
+  const unavailableReason = unavailableModeReason(input.mode, deps.routeProvider);
+  if (unavailableReason) return { ok: false, reason: unavailableReason };
+
   // 単一呼び出し方式(single-call-navigator.ts)では、目的地施設名が分かって
   // いれば経路解決の時点から渡し、改札・出口の検索(buildTransferAndExit
   // Segments側のgetUnifiedArrivalGuide呼び出し)と同じ1回の生成結果を共有する
