@@ -25,4 +25,6 @@ next-env.d.ts
 *.log
 
 # Claude Code のセッション内部管理ファイル
-/.claude/
+/.claude/*
+# クラウドセッション用に同梱する pstack だけは追跡する
+!/.claude/pstack/
