@@ -37,6 +37,18 @@ describe("RouteBoardingStat", () => {
     expect(html).toContain("前方");
   });
 
+  test("乗換後の列車の号車には、乗る駅を添える", async () => {
+    const element = await RouteBoardingStat({
+      trainSegmentsPromise: Promise.resolve([
+        { ...TRAIN_SEGMENT, to: "乗換駅", boardingPosition: null },
+        { ...TRAIN_SEGMENT, from: "乗換駅" },
+      ]),
+    });
+    const html = renderToStaticMarkup(element);
+    expect(html).toContain("8号車");
+    expect(html).toContain("乗換駅から");
+  });
+
   test("号車情報が無い場合は確認できない旨を表示する", async () => {
     const element = await RouteBoardingStat({
       trainSegmentsPromise: Promise.resolve([{ ...TRAIN_SEGMENT, boardingPosition: null }]),

@@ -43,6 +43,7 @@ const DESTINATION_STATION: Station = {
 const GENERATED_GUIDE: SingleCallNavigatorGuide = {
   lines: ["テスト線"],
   transferCount: 0,
+  transferStationNames: [],
   estimatedMinutes: 15,
   arrivalPlatformNumber: null,
   boarding: null,
@@ -113,6 +114,66 @@ describe("AiRouteAdapter.findRailRoutes", () => {
       "組み立てテストA",
       null
     );
+  });
+
+  describe("乗換がある経路", () => {
+    const segmentsOf = async (guide: Partial<SingleCallNavigatorGuide>, hint: string) => {
+      const stationProvider = fakeStationProvider({
+        [ORIGIN_STATION.stationId]: ORIGIN_STATION,
+        [DESTINATION_STATION.stationId]: DESTINATION_STATION,
+      });
+      const merged = { ...GENERATED_GUIDE, ...guide };
+      generateSingleCallNavigatorRun.mockReturnValue({
+        first: Promise.resolve(merged),
+        final: Promise.resolve(merged),
+      });
+      const [route] = await new AiRouteAdapter("test-key", stationProvider).findRailRoutes(
+        ORIGIN_STATION.stationId,
+        DESTINATION_STATION.stationId,
+        hint
+      );
+      return route.segments;
+    };
+
+    test("乗換駅で区間を分け、到着番線は最後の区間だけに付ける", async () => {
+      const segments = await segmentsOf(
+        {
+          lines: ["A線", "B線"],
+          transferCount: 1,
+          transferStationNames: ["乗換駅"],
+          arrivalPlatformNumber: "3",
+        },
+        "乗換テストA"
+      );
+      expect(segments).toMatchObject([
+        {
+          fromStationId: ORIGIN_STATION.stationId,
+          toStationId: null,
+          toStationName: "乗換駅",
+          line: "A線",
+          direction: "乗換駅",
+          platformId: "",
+        },
+        {
+          fromStationId: null,
+          fromStationName: "乗換駅",
+          toStationId: DESTINATION_STATION.stationId,
+          line: "B線",
+          direction: DESTINATION_STATION.stationName,
+          platformId: "3",
+        },
+      ]);
+    });
+
+    test("乗換駅が未確認なら1区間のままにする", async () => {
+      const segments = await segmentsOf(
+        { lines: ["A線", "B線"], transferCount: 1, transferStationNames: null },
+        "乗換テストB"
+      );
+      expect(segments).toMatchObject([
+        { fromStationId: ORIGIN_STATION.stationId, toStationId: DESTINATION_STATION.stationId, line: "A線・B線" },
+      ]);
+    });
   });
 
   test("駅のどちらかが解決できない場合は空配列を返し、生成は呼ばない", async () => {

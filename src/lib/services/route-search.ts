@@ -23,9 +23,10 @@ import {
   lookupCatalogStation,
 } from "@/lib/data/station-facility-catalog";
 import { countKnownSeparateExits } from "@/lib/services/deterministic-gate-exit-pair";
-import type {
-  RailRouteCandidate,
-  RouteProviderPort,
+import {
+  hasUnresolvedTransfers,
+  type RailRouteCandidate,
+  type RouteProviderPort,
 } from "@/lib/integrations/route-provider/RouteProviderPort";
 import type { StationProviderPort } from "@/lib/integrations/station-provider/StationProviderPort";
 import {
@@ -226,6 +227,7 @@ export async function resolveRouteCandidate(
  * 選択された経路候補の各鉄道区間について、号車・ドア位置を含む
  * train セグメントを組み立てる。到着区間の号車は ArrivalCarPolicy が決める
  * （unified / forGate / independent / none。直積は表現しない）。
+ * 乗換駅へ向かう区間は、乗換通路に近い号車を調べる手段が無いので号車を出さない。
  */
 export async function buildTrainSegments(
   chosen: RailRouteCandidate,
@@ -233,37 +235,44 @@ export async function buildTrainSegments(
   arrivalCarPolicy: ArrivalCarPolicy = { type: "independent" }
 ): Promise<RouteSegment[]> {
   const segments: RouteSegment[] = [];
+  const unresolvedTransferCount = hasUnresolvedTransfers(chosen) ? chosen.transferCount : 0;
 
   for (const rail of chosen.segments) {
+    const { fromStationId, toStationId } = rail;
     const [fromStation, toStation, platforms] = await Promise.all([
-      deps.stationProvider.getStation(rail.fromStationId),
-      deps.stationProvider.getStation(rail.toStationId),
-      deps.stationProvider.getPlatforms(rail.fromStationId),
+      fromStationId ? deps.stationProvider.getStation(fromStationId) : null,
+      toStationId ? deps.stationProvider.getStation(toStationId) : null,
+      fromStationId ? deps.stationProvider.getPlatforms(fromStationId) : [],
     ]);
+    const fromName = fromStation?.stationName ?? rail.fromStationName ?? fromStationId ?? "";
+    const toName = toStation?.stationName ?? rail.toStationName ?? toStationId ?? "";
     const platform = platforms.find((p) => p.platformId === rail.platformId);
     const isArrivalSegment = rail.toStationId === chosen.arrivalStationId;
-    const boarding = isArrivalSegment
-      ? await resolveArrivalSegmentBoarding(
+    let boarding: UnifiedBoardingPosition | null = null;
+    if (unresolvedTransferCount === 0) {
+      if (isArrivalSegment) {
+        boarding = await resolveArrivalSegmentBoarding(
           arrivalCarPolicy,
           deps.stationProvider,
-          fromStation,
-          toStation,
+          fromStation || rail.fromStationName ? fromName : null,
+          toName,
           rail
-        )
-      : fromStation
-        ? await deps.stationProvider.getBoardingPosition(
-            rail.fromStationId,
-            fromStation.stationName,
-            rail.platformId,
-            rail.line,
-            rail.direction
-          )
-        : null;
+        );
+      } else if (fromStation && toStationId) {
+        boarding = await deps.stationProvider.getBoardingPosition(
+          fromStation.stationId,
+          fromStation.stationName,
+          rail.platformId,
+          rail.line,
+          rail.direction
+        );
+      }
+    }
 
     segments.push({
       type: "train",
-      from: fromStation?.stationName ?? rail.fromStationId,
-      to: toStation?.stationName ?? rail.toStationId,
+      from: fromName,
+      to: toName,
       line: rail.line,
       direction: rail.direction,
       platform: platform?.platformNumber ?? null,
@@ -277,12 +286,15 @@ export async function buildTrainSegments(
       facilities: [],
       instruction: boarding
         ? `${rail.line}で${boarding.carNumber}号車付近に乗車してください。`
-        : `${rail.line}に乗車してください。号車情報は確認できません。`,
+        : unresolvedTransferCount > 0
+          ? `${rail.line}を乗り継いでください(乗換${unresolvedTransferCount}回)。乗換駅と号車は確認できません。`
+          : `${rail.line}に乗車してください。号車情報は確認できません。`,
       confidence: boarding
         ? boarding.confidence
         : unavailableConfidence("推奨号車の情報が不足しています"),
       sourceReferences: [],
       warnings: [],
+      ...(unresolvedTransferCount > 0 ? { unresolvedTransferCount } : {}),
     });
   }
 
@@ -428,8 +440,6 @@ export async function buildTransferAndExitSegments(
     ]);
     if (originStation && destinationStation) {
       // 到着駅に接続する最終区間(乗車位置の決定に必要な線区・方面)。
-      // 現行のAI生成経路は常に単一区間だが、将来複数区間になっても
-      // 到着駅直前の区間を基準にするのが正しいため最後の要素を使う。
       const arrivalSegment = candidate.chosen.segments[candidate.chosen.segments.length - 1];
       unified = await deps.stationProvider.getUnifiedArrivalGuide!(
         input.destinationStationId,
@@ -732,10 +742,13 @@ export function computeConfidenceSummary(
     (f) => f.confidence
   );
   return {
+    // 号車を案内していない区間は数えない。1つも無ければ unavailable になる。
     boardingPosition: worstConfidenceLevel(
-      trainSegments.map((s) => s.confidence)
+      trainSegments.filter((s) => s.boardingPosition).map((s) => s.confidence)
     ),
-    transferGuide: worstConfidenceLevel([facilities.transferSegment.confidence]),
+    transferGuide: trainSegments.some((s) => s.unresolvedTransferCount)
+      ? "unavailable"
+      : worstConfidenceLevel([facilities.transferSegment.confidence]),
     gate: worstConfidenceLevel(gateConfidences),
     exit:
       facilities.gateExitRelation.kind === "gate_equals_exit"
@@ -754,6 +767,7 @@ export function computeKeyInstruction(
   facilities: FacilitiesBuildSuccess
 ): KeyInstruction {
   const firstBoarding = trainSegments.find((s) => s.boardingPosition);
+  const boardingStation = trainSegments.length > 1 && firstBoarding ? `${firstBoarding.from}で` : "";
 
   const gateNames = facilityCandidatesOf(facilities.facilityRecommendation, (p) => p.gate).map(
     (f) => f.name
@@ -773,7 +787,7 @@ export function computeKeyInstruction(
   // 改札名・出口名の代わりには使わず、exitPresentation が推奨方向を付記する。
   const keyInstructionParts = [
     firstBoarding?.boardingPosition
-      ? `${firstBoarding.boardingPosition.carNumber}号車付近に乗車`
+      ? `${boardingStation}${firstBoarding.boardingPosition.carNumber}号車付近に乗車`
       : "乗車位置は確認できません",
     gateNames.length > 0 ? gateNames.join(" / ") : "改札は確認できません",
     exitPresentation.keyExitPhrase,

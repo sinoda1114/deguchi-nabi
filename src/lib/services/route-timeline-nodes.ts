@@ -62,6 +62,13 @@ export function buildRouteTimelineNodes(
       icon: i === 0 ? "start" : "train",
       sub: segment.boardingPosition ? `${segment.boardingPosition.carNumber}号車` : null,
     });
+    if (segment.unresolvedTransferCount) {
+      nodes.push({
+        label: `乗換${segment.unresolvedTransferCount}回（駅は未確認）`,
+        icon: "train",
+        sub: null,
+      });
+    }
   });
 
   if (trainSegments.length > 0) {
