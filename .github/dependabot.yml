@@ -15,3 +15,22 @@ updates:
     # PR タイトルに付与する接頭辞（コミット履歴の見通し向上）。
     commit-message:
       prefix: "deps"
+    # 版を合わせて上げる必要がある依存は 1 つの PR にまとめる。片方だけ上がると CI が必ず失敗する。
+    groups:
+      # 共通の @ai-sdk/provider の版がずれると型エラーになる（#156）。
+      ai-sdk:
+        patterns:
+          - "ai"
+          - "@ai-sdk/*"
+      # react-dom は同じ版以上の react を peer に要求する（#108）。型も同じ（#153）。
+      react:
+        patterns:
+          - "react"
+          - "react-dom"
+          - "@types/react"
+          - "@types/react-dom"
+      # next と eslint-config-next は同じ版で公開される（#107、#109）。
+      next:
+        patterns:
+          - "next"
+          - "eslint-config-next"
