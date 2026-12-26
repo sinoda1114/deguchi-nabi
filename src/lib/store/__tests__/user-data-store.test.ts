@@ -58,6 +58,12 @@ const REPORT = {
   comment: null,
 };
 
+async function saveRoute(userId: string, label: string) {
+  const result = await addFavorite(userId, "route", label, QUERY);
+  if (!result.ok) throw new Error(result.reason);
+  return result.favorite;
+}
+
 describe.each(["Turso", "ローカルJSON"])("会員データの保存(%s)", (backend) => {
   let testDb: TursoTestDb | null = null;
 
@@ -91,8 +97,8 @@ describe.each(["Turso", "ローカルJSON"])("会員データの保存(%s)", (ba
   });
 
   test("保存したルートは登録順に並び、他人の分は見えず消せない", async () => {
-    const first = await addFavorite("user_1", "route", "1件目", QUERY);
-    const second = await addFavorite("user_1", "route", "2件目", QUERY);
+    const first = await saveRoute("user_1", "1件目");
+    const second = await saveRoute("user_1", "2件目");
     await addFavorite("user_2", "route", "他人", QUERY);
 
     await removeFavorite("user_2", first.favoriteId);
@@ -101,6 +107,33 @@ describe.each(["Turso", "ローカルJSON"])("会員データの保存(%s)", (ba
     await removeFavorite("user_1", first.favoriteId);
     expect(await listFavorites("user_1")).toEqual([second]);
     expect(await listFavorites("user_2")).toHaveLength(1);
+  });
+
+  test("同じルートを何度保存しても1件で、別の人や別の施設の分は別に残る", async () => {
+    const saved = await Promise.all(
+      Array.from({ length: 5 }, () => saveRoute("user_1", "駅 → 施設A"))
+    );
+    await saveRoute("user_1", "駅 → 施設B");
+    await saveRoute("user_2", "駅 → 施設A");
+
+    expect(new Set(saved.map((f) => f.favoriteId)).size).toBe(1);
+    expect((await listFavorites("user_1")).map((f) => f.label).sort()).toEqual([
+      "駅 → 施設A",
+      "駅 → 施設B",
+    ]);
+    expect(await listFavorites("user_2")).toHaveLength(1);
+  });
+
+  test("保存できるルートは1人100件まで、報告は1人200件まで", async () => {
+    for (let i = 0; i < 100; i++) await saveRoute("user_1", `ルート${i}`);
+    expect(await addFavorite("user_1", "route", "超過", QUERY)).toEqual({
+      ok: false,
+      reason: "limit_exceeded",
+    });
+
+    for (let i = 0; i < 200; i++) await createFeedback(REPORT);
+    expect(await createFeedback(REPORT)).toBeNull();
+    expect(await createFeedback({ ...REPORT, userId: "user_2" })).not.toBeNull();
   });
 
   test("履歴は新しい順に最新50件だけ残り、他人の履歴は減らない", async () => {
@@ -118,7 +151,7 @@ describe.each(["Turso", "ローカルJSON"])("会員データの保存(%s)", (ba
   });
 
   test("報告の状態を変えると、その1件だけが変わる", async () => {
-    const target = await createFeedback(REPORT);
+    const target = (await createFeedback(REPORT))!;
     const other = await createFeedback({ ...REPORT, userId: "user_2" });
 
     expect(await updateFeedbackStatus(target.feedbackId, "verified")).toEqual({

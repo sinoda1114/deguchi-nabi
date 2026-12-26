@@ -8,10 +8,16 @@ vi.mock("@/lib/integrations", () => ({ stationProvider: { nearestStations } }));
 vi.mock("@/lib/auth/session", () => ({ getSessionUser: async () => ({ userId: "u1" }) }));
 vi.mock("@/lib/store/favorite-repository", () => ({
   listFavorites: async () => saved.favorites,
-  addFavorite: async (...args: unknown[]) => void saved.favorites.push(args),
+  addFavorite: async (...args: unknown[]) => {
+    saved.favorites.push(args);
+    return { ok: true, favorite: {} };
+  },
 }));
 vi.mock("@/lib/store/feedback-repository", () => ({
-  createFeedback: async (input: unknown) => void saved.feedback.push(input),
+  createFeedback: async (input: unknown) => {
+    saved.feedback.push(input);
+    return input;
+  },
 }));
 
 import { POST as addFavorite } from "../favorites/route";
