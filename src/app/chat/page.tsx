@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getSessionUser } from "@/lib/auth/session";
+import { getMember } from "@/lib/auth/member";
 import { AppHeader } from "@/components/layout/AppHeader";
 
 interface ChatPageProps {
@@ -13,11 +13,11 @@ interface ChatPageProps {
  */
 export default async function ChatPage({ searchParams }: ChatPageProps) {
   const { routeGuideId } = await searchParams;
-  const user = await getSessionUser();
+  const member = await getMember();
 
   return (
     <div className="flex flex-1 flex-col">
-      <AppHeader user={user} />
+      <AppHeader user={member.user} memberUnavailable={member.kind === "unavailable"} />
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-3 px-4 py-10 text-center">
         <p className="text-sm font-bold text-[var(--foreground)]">AIチャット補助は近日対応予定です</p>
         <p className="text-xs leading-relaxed text-[var(--foreground-muted)]">

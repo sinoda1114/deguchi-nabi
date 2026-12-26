@@ -1,14 +1,17 @@
-import { getSessionUser } from "@/lib/auth/session";
+import { loadMember } from "@/lib/auth/member";
 import { listFavoriteDestinations } from "@/lib/store/favorite-destination-repository";
 import { sortFavoriteDestinationsByRecency } from "@/lib/services/favorite-destination-order";
 import { AppHeader } from "@/components/layout/AppHeader";
+import { MemberUnavailableScreen } from "@/components/layout/MemberUnavailableScreen";
 import { FavoriteDestinationsView } from "@/components/favorites/FavoriteDestinationsView";
 
 export default async function FavoriteDestinationsPage() {
-  const user = await getSessionUser();
-  const favorites = user
-    ? sortFavoriteDestinationsByRecency(listFavoriteDestinations(user.userId))
-    : [];
+  const member = await loadMember((user) => listFavoriteDestinations(user.userId));
+  if (member.kind === "unavailable") return <MemberUnavailableScreen />;
+
+  const { user } = member;
+  const favorites =
+    member.kind === "signed_in" ? sortFavoriteDestinationsByRecency(member.data) : [];
 
   return (
     <div className="flex flex-1 flex-col">

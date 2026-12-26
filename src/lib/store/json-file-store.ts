@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 
 /**
  * MVP用の簡易永続化。単一プロセスのローカル開発を想定したファイルベース JSON ストア。
- * 正式版では DB (packages/domain のリポジトリ実装) へ置き換える前提(03_STRUCTURE.md §16)。
+ * 本番では Turso を使う(kv-cache-store.ts / user-data-store.ts)。
  */
 const DATA_DIR = join(process.cwd(), "data");
 

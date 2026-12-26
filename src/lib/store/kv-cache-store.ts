@@ -41,7 +41,7 @@ declare global {
   var __kvCacheStoreFallbackWarned: boolean | undefined;
 }
 
-function hasTursoEnv(): boolean {
+export function hasTursoEnv(): boolean {
   return Boolean(process.env.TURSO_DATABASE_URL) && Boolean(process.env.TURSO_AUTH_TOKEN);
 }
 

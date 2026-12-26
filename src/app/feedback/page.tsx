@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { getSessionUser } from "@/lib/auth/session";
+import { getMember } from "@/lib/auth/member";
 import { AppHeader } from "@/components/layout/AppHeader";
+import { MemberUnavailableScreen } from "@/components/layout/MemberUnavailableScreen";
 import { FeedbackForm } from "@/components/feedback/FeedbackForm";
 
 interface FeedbackPageProps {
@@ -9,7 +10,9 @@ interface FeedbackPageProps {
 
 export default async function FeedbackPage({ searchParams }: FeedbackPageProps) {
   const { routeGuideId } = await searchParams;
-  const user = await getSessionUser();
+  const member = await getMember();
+  if (member.kind === "unavailable") return <MemberUnavailableScreen />;
+  const { user } = member;
 
   return (
     <div className="flex flex-1 flex-col">

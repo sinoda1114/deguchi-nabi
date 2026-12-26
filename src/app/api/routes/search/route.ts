@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth/session";
+import { getMember } from "@/lib/auth/member";
+import { HOME_STATION_UNAVAILABLE_MESSAGE } from "@/lib/store/user-data-unavailable";
 import { addHistoryEntry } from "@/lib/store/history-repository";
 import { routeProvider } from "@/lib/integrations";
 import { runWithSearchDeadline, searchDeadlineFromNow } from "@/lib/integrations/ai/search-deadline";
@@ -75,7 +76,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: SEARCH_UNAVAILABLE_MESSAGE }, { status: 503 });
   }
 
-  const sessionUser = await getSessionUser();
+  const member = await getMember();
+  if (member.kind === "unavailable" && origin.type === "home_station") {
+    return NextResponse.json({ error: HOME_STATION_UNAVAILABLE_MESSAGE }, { status: 503 });
+  }
+  const sessionUser = member.user;
 
   const result = await runWithSearchDeadline(searchDeadline, () =>
     resolveAndSearchRoute(
@@ -89,18 +94,22 @@ export async function POST(req: NextRequest) {
   }
 
   if (sessionUser) {
-    addHistoryEntry({
-      userId: sessionUser.userId,
-      routeGuideId: result.route.routeId,
-      originLabel: result.originLabel,
-      destinationLabel: result.destinationLabel,
-      mode,
-      query: {
-        originStationId: result.originStationId,
-        destinationStationId: result.destinationStationId,
+    try {
+      await addHistoryEntry({
+        userId: sessionUser.userId,
+        routeGuideId: result.route.routeId,
+        originLabel: result.originLabel,
+        destinationLabel: result.destinationLabel,
         mode,
-      },
-    });
+        query: {
+          originStationId: result.originStationId,
+          destinationStationId: result.destinationStationId,
+          mode,
+        },
+      });
+    } catch (error) {
+      console.error("Failed to save history entry:", error);
+    }
   }
 
   return NextResponse.json(result.route);

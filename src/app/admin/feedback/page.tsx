@@ -1,16 +1,19 @@
 import { redirect } from "next/navigation";
-import { getSessionUser } from "@/lib/auth/session";
+import { loadMember } from "@/lib/auth/member";
 import { isAdminUser } from "@/lib/auth/admin";
 import { listFeedback } from "@/lib/store/feedback-repository";
 import { FEEDBACK_CATEGORY_LABEL } from "@/lib/domain/feedback";
 import { AppHeader } from "@/components/layout/AppHeader";
+import { MemberUnavailableScreen } from "@/components/layout/MemberUnavailableScreen";
 import { FeedbackStatusSelector } from "@/components/admin/FeedbackStatusSelector";
 
 export default async function AdminFeedbackPage() {
-  const user = await getSessionUser();
-  if (!isAdminUser(user)) redirect("/");
+  const member = await loadMember(async (user) => (isAdminUser(user) ? listFeedback() : null));
+  if (member.kind === "unavailable") return <MemberUnavailableScreen />;
+  if (member.kind === "signed_out" || !member.data) redirect("/");
 
-  const feedback = listFeedback().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const { user, data } = member;
+  const feedback = data.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
   return (
     <div className="flex flex-1 flex-col">

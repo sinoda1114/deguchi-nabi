@@ -1,9 +1,12 @@
 import Link from "next/link";
 import type { User } from "@/lib/domain/user";
+import { MEMBER_UNAVAILABLE_MESSAGE } from "@/lib/store/user-data-unavailable";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 
 interface AppHeaderProps {
   user: User | null;
+  /** 会員データを読めず、ログイン中かどうか分からない。 */
+  memberUnavailable?: boolean;
 }
 
 /**
@@ -14,7 +17,7 @@ interface AppHeaderProps {
  * リンクは頻繁にクリックされるものではないため、prefetch={false}にして
  * クリック時にのみ取得する(体験改善の一環)。
  */
-export function AppHeader({ user }: AppHeaderProps) {
+export function AppHeader({ user, memberUnavailable = false }: AppHeaderProps) {
   return (
     <header className="border-b border-[var(--border)] bg-[var(--surface)]">
       <div className="mx-auto flex max-w-md items-center justify-between px-4 py-3">
@@ -58,7 +61,7 @@ export function AppHeader({ user }: AppHeaderProps) {
                 設定
               </Link>
             </>
-          ) : (
+          ) : memberUnavailable ? null : (
             <Link
               href="/login"
               prefetch={false}
@@ -69,6 +72,14 @@ export function AppHeader({ user }: AppHeaderProps) {
           )}
         </nav>
       </div>
+      {memberUnavailable ? (
+        <p
+          role="status"
+          className="mx-auto max-w-md px-4 pb-3 text-xs text-[var(--foreground-muted)]"
+        >
+          {MEMBER_UNAVAILABLE_MESSAGE}
+        </p>
+      ) : null}
     </header>
   );
 }

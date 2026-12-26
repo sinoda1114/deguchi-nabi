@@ -1,38 +1,27 @@
 import { randomUUID } from "node:crypto";
 import type { SearchHistoryEntry } from "@/lib/domain/user";
-import { readCollection, writeCollection } from "./json-file-store";
+import { getUserDataStore } from "./user-data-store";
 
 const COLLECTION = "history";
 const MAX_ENTRIES_PER_USER = 50;
 
-export function listHistory(userId: string): SearchHistoryEntry[] {
-  return readCollection<SearchHistoryEntry>(COLLECTION)
-    .filter((h) => h.userId === userId)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+/** 新しい順に返す。 */
+export async function listHistory(userId: string): Promise<SearchHistoryEntry[]> {
+  return (await getUserDataStore().listRecords(COLLECTION, userId)).reverse();
 }
 
-export function addHistoryEntry(
+export async function addHistoryEntry(
   entry: Omit<SearchHistoryEntry, "historyId" | "createdAt">
-): SearchHistoryEntry {
-  const history = readCollection<SearchHistoryEntry>(COLLECTION);
+): Promise<SearchHistoryEntry> {
   const created: SearchHistoryEntry = {
     ...entry,
     historyId: randomUUID(),
     createdAt: new Date().toISOString(),
   };
-  const others = history.filter((h) => h.userId !== entry.userId);
-  const mine = [created, ...history.filter((h) => h.userId === entry.userId)].slice(
-    0,
-    MAX_ENTRIES_PER_USER
-  );
-  writeCollection(COLLECTION, [...others, ...mine]);
+  await getUserDataStore().insertRecord(COLLECTION, created, { keepLatest: MAX_ENTRIES_PER_USER });
   return created;
 }
 
-export function removeHistoryEntry(userId: string, historyId: string): void {
-  const history = readCollection<SearchHistoryEntry>(COLLECTION);
-  writeCollection(
-    COLLECTION,
-    history.filter((h) => !(h.userId === userId && h.historyId === historyId))
-  );
+export async function removeHistoryEntry(userId: string, historyId: string): Promise<void> {
+  await getUserDataStore().deleteRecord(COLLECTION, userId, historyId);
 }

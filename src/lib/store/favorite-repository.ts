@@ -1,22 +1,19 @@
 import { randomUUID } from "node:crypto";
 import type { FavoriteRoute, SavedRouteQuery } from "@/lib/domain/user";
-import { readCollection, writeCollection } from "./json-file-store";
+import { getUserDataStore } from "./user-data-store";
 
 const COLLECTION = "favorites";
 
-export function listFavorites(userId: string): FavoriteRoute[] {
-  return readCollection<FavoriteRoute>(COLLECTION).filter(
-    (f) => f.userId === userId
-  );
+export async function listFavorites(userId: string): Promise<FavoriteRoute[]> {
+  return getUserDataStore().listRecords(COLLECTION, userId);
 }
 
-export function addFavorite(
+export async function addFavorite(
   userId: string,
   routeGuideId: string,
   label: string,
   query: SavedRouteQuery
-): FavoriteRoute {
-  const favorites = readCollection<FavoriteRoute>(COLLECTION);
+): Promise<FavoriteRoute> {
   const favorite: FavoriteRoute = {
     favoriteId: randomUUID(),
     userId,
@@ -25,14 +22,10 @@ export function addFavorite(
     query,
     createdAt: new Date().toISOString(),
   };
-  writeCollection(COLLECTION, [...favorites, favorite]);
+  await getUserDataStore().insertRecord(COLLECTION, favorite);
   return favorite;
 }
 
-export function removeFavorite(userId: string, favoriteId: string): void {
-  const favorites = readCollection<FavoriteRoute>(COLLECTION);
-  writeCollection(
-    COLLECTION,
-    favorites.filter((f) => !(f.userId === userId && f.favoriteId === favoriteId))
-  );
+export async function removeFavorite(userId: string, favoriteId: string): Promise<void> {
+  await getUserDataStore().deleteRecord(COLLECTION, userId, favoriteId);
 }

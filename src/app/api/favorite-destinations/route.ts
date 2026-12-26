@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { memberApi } from "@/lib/auth/member-api";
 import { getSessionUser } from "@/lib/auth/session";
 import {
   addFavoriteDestination,
@@ -7,15 +8,15 @@ import {
 import { toFavoriteDestinationInput, type SearchCandidate } from "@/lib/services/place-resolution";
 import type { Destination, Station } from "@/lib/domain/station";
 
-export async function GET() {
+export const GET = memberApi(async () => {
   const user = await getSessionUser();
   if (!user) {
     return NextResponse.json({ error: "ログインが必要です" }, { status: 401 });
   }
-  return NextResponse.json({ favoriteDestinations: listFavoriteDestinations(user.userId) });
-}
+  return NextResponse.json({ favoriteDestinations: await listFavoriteDestinations(user.userId) });
+});
 
-export async function POST(req: NextRequest) {
+export const POST = memberApi(async (req: NextRequest) => {
   const user = await getSessionUser();
   if (!user) {
     return NextResponse.json({ error: "ログインが必要です" }, { status: 401 });
@@ -27,7 +28,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "保存に必要な情報が不足しています" }, { status: 400 });
   }
 
-  const result = addFavoriteDestination(user.userId, toFavoriteDestinationInput(candidate));
+  const result = await addFavoriteDestination(user.userId, toFavoriteDestinationInput(candidate));
   if (!result.ok) {
     return NextResponse.json(
       { error: "登録できる目的地の上限に達しています" },
@@ -35,7 +36,7 @@ export async function POST(req: NextRequest) {
     );
   }
   return NextResponse.json({ favoriteDestination: result.favoriteDestination });
-}
+});
 
 function isValidStation(value: unknown): value is Station {
   if (!value || typeof value !== "object") return false;
