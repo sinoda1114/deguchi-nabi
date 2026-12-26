@@ -56,23 +56,34 @@ export class JsonKvStore implements KvCacheStore {
     value: T,
     opts: { ttlDays: number | null }
   ): Promise<void> {
+    await this.setMany(collection, [{ key, value }], opts);
+  }
+
+  async setMany<T>(
+    collection: string,
+    entries: { key: string; value: T }[],
+    opts: { ttlDays: number | null }
+  ): Promise<void> {
+    if (entries.length === 0) return;
     try {
       const name = collectionName(collection);
-      const rows = readCollection<JsonKvRow>(name);
+      const rows = new Map(readCollection<JsonKvRow>(name).map((row) => [row.key, row]));
       const now = new Date().toISOString();
-      const existing = rows.find((r) => r.key === key);
-      const nextRow: JsonKvRow = {
-        key,
-        value_json: JSON.stringify(value),
-        verifiedAt: now,
-        expiresAt: opts.ttlDays != null ? addDaysIso(now, opts.ttlDays) : null,
+      for (const { key, value } of entries) {
         // created_at は初回のみ保持する(上書き更新では既存値を引き継ぐ)。
-        createdAt: existing?.createdAt ?? now,
-      };
-      const next = [...rows.filter((r) => r.key !== key), nextRow];
-      writeCollection(name, next);
+        const createdAt = rows.get(key)?.createdAt ?? now;
+        rows.delete(key);
+        rows.set(key, {
+          key,
+          value_json: JSON.stringify(value),
+          verifiedAt: now,
+          expiresAt: opts.ttlDays != null ? addDaysIso(now, opts.ttlDays) : null,
+          createdAt,
+        });
+      }
+      writeCollection(name, [...rows.values()]);
     } catch (error) {
-      console.error(`[json-kv-store] set 失敗: ${collection}/${key}`, error);
+      console.error(`[json-kv-store] set 失敗: ${collection}/${entries[0].key}`, error);
     }
   }
 

@@ -1,3 +1,4 @@
+import { LookupUnavailableError } from "@/lib/integrations/lookup-unavailable-error";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { classifyFacilityRecommendation, uniqueChosenGateOf } from "@/lib/domain/facility-recommendation";
 
@@ -19,9 +20,9 @@ const kvStoreMock = {
     const value = kvState.get(collection)?.get(key);
     return value === undefined ? null : { value, verifiedAt: new Date().toISOString(), expiresAt: null };
   }),
-  set: vi.fn(async (collection: string, key: string, value: unknown) => {
+  setMany: vi.fn(async (collection: string, entries: { key: string; value: unknown }[]) => {
     if (!kvState.has(collection)) kvState.set(collection, new Map());
-    kvState.get(collection)!.set(key, value);
+    for (const { key, value } of entries) kvState.get(collection)!.set(key, value);
   }),
 };
 
@@ -70,8 +71,8 @@ vi.mock("@/lib/integrations/ai/single-call-navigator", () => ({
     generator(),
 }));
 
-const searchStationsFromHeartRails = vi.fn(async (_query: string) => null as unknown);
-const fetchNearestStationsFromHeartRails = vi.fn(async (_lat: number, _lng: number) => null as unknown);
+const searchStationsFromHeartRails = vi.fn(async (_query: string) => [] as unknown);
+const fetchNearestStationsFromHeartRails = vi.fn(async (_lat: number, _lng: number) => [] as unknown);
 const decodeHeartRailsStationId = vi.fn((_stationId: string) => null as unknown);
 vi.mock("../heartrails", () => ({
   fetchNearestStationsFromHeartRails: (lat: number, lng: number) =>
@@ -104,7 +105,7 @@ describe("AiStationAdapter.getBoardingPosition", () => {
   beforeEach(() => {
     clearKvState();
     generateBoardingPosition.mockReset();
-    searchStationsFromHeartRails.mockReset().mockResolvedValue(null);
+    searchStationsFromHeartRails.mockReset().mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -184,7 +185,7 @@ describe("AiStationAdapter.getBoardingPosition", () => {
     // (/ai-review指摘: 回数テストだけでは、将来「生成しつつ保存だけする」実装が
     // 復活しても検知できない)。
     expect(kvStoreMock.get).not.toHaveBeenCalledWith("ai-boarding-positions", expect.anything());
-    expect(kvStoreMock.set).not.toHaveBeenCalledWith(
+    expect(kvStoreMock.setMany).not.toHaveBeenCalledWith(
       "ai-boarding-positions",
       expect.anything(),
       expect.anything()
@@ -217,7 +218,7 @@ describe("AiStationAdapter.searchStations", () => {
   beforeEach(() => {
     clearKvState();
     searchStationsFromHeartRails.mockReset();
-    fetchNearestStationsFromHeartRails.mockReset().mockResolvedValue(null);
+    fetchNearestStationsFromHeartRails.mockReset().mockResolvedValue([]);
     decodeHeartRailsStationId.mockReset().mockReturnValue(null);
   });
 
@@ -262,13 +263,22 @@ describe("AiStationAdapter.searchStations", () => {
     expect(resolved?.stationName).toBe("名古屋駅");
   });
 
-  test("HeartRailsが失敗(null)した場合は空配列を返す", async () => {
-    searchStationsFromHeartRails.mockResolvedValue(null);
+  test("HeartRailsの失敗は0件にせず、そのまま伝える", async () => {
+    searchStationsFromHeartRails.mockRejectedValue(new LookupUnavailableError("HeartRails"));
     const adapter = new AiStationAdapter("test-key");
 
-    const result = await adapter.searchStations("西谷");
+    await expect(adapter.searchStations("西谷")).rejects.toThrow(LookupUnavailableError);
+  });
 
-    expect(result).toEqual([]);
+  test("再照会に失敗した結果は残さず、次の呼び出しで路線を取り直す", async () => {
+    decodeHeartRailsStationId.mockReturnValue({ ...NAGOYA, lines: [], prefecture: "" });
+    fetchNearestStationsFromHeartRails
+      .mockRejectedValueOnce(new LookupUnavailableError("HeartRails"))
+      .mockResolvedValue([NAGOYA]);
+    const adapter = new AiStationAdapter("test-key");
+
+    expect((await adapter.getStation(NAGOYA.stationId))?.lines).toEqual([]);
+    expect((await adapter.getStation(NAGOYA.stationId))?.lines).toEqual(["JR東海道本線"]);
   });
 
   test("nearby-stationsキャッシュが効かない場合(本番の読み取り専用ファイルシステム等)、HeartRailsへ再照会してlinesを復元する", async () => {
@@ -306,7 +316,7 @@ describe("AiStationAdapter.searchStations", () => {
       longitude: NAGOYA.longitude,
     };
     decodeHeartRailsStationId.mockReturnValue(decodedWithoutLines);
-    fetchNearestStationsFromHeartRails.mockResolvedValue(null);
+    fetchNearestStationsFromHeartRails.mockResolvedValue([]);
     const adapter = new AiStationAdapter("test-key");
 
     const resolved = await adapter.getStation(NAGOYA.stationId);
@@ -410,7 +420,7 @@ describe("AiStationAdapter.getFacilities", () => {
   beforeEach(() => {
     clearKvState();
     generateStationFacilities.mockReset().mockResolvedValue([]);
-    searchStationsFromHeartRails.mockReset().mockResolvedValue(null);
+    searchStationsFromHeartRails.mockReset().mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -505,7 +515,7 @@ describe("AiStationAdapter.getFacilities", () => {
     // ai-station-facilitiesコレクションへのKV読み書きが行われないことを直接検証する
     // (searchStations経由のnearby-stationsコレクションへの書き込みは対象外。/ai-review指摘)。
     expect(kvStoreMock.get).not.toHaveBeenCalledWith("ai-station-facilities", expect.anything());
-    expect(kvStoreMock.set).not.toHaveBeenCalledWith(
+    expect(kvStoreMock.setMany).not.toHaveBeenCalledWith(
       "ai-station-facilities",
       expect.anything(),
       expect.anything()
@@ -597,7 +607,7 @@ describe("AiStationAdapter.getArrivalGuideNarrativeSteps", () => {
     // ai-arrival-guide-stepsコレクションへのKV読み書きが行われないことを直接検証する
     // (/ai-review指摘)。
     expect(kvStoreMock.get).not.toHaveBeenCalledWith("ai-arrival-guide-steps", expect.anything());
-    expect(kvStoreMock.set).not.toHaveBeenCalledWith(
+    expect(kvStoreMock.setMany).not.toHaveBeenCalledWith(
       "ai-arrival-guide-steps",
       expect.anything(),
       expect.anything()
@@ -615,7 +625,7 @@ describe("AiStationAdapter.getUnifiedArrivalGuide", () => {
     decodeHeartRailsStationId.mockReset();
     decodeHeartRailsStationId.mockReturnValue(null);
     fetchNearestStationsFromHeartRails.mockReset();
-    fetchNearestStationsFromHeartRails.mockResolvedValue(null);
+    fetchNearestStationsFromHeartRails.mockResolvedValue([]);
   });
 
   afterEach(() => {

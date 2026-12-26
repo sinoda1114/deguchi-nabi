@@ -27,10 +27,11 @@ export async function GET(req: NextRequest) {
     req.nextUrl.searchParams.get("lat"),
     req.nextUrl.searchParams.get("lng")
   );
-  const candidates = await searchDestinationCandidates(
+  const result = await searchDestinationCandidates(
     query,
     { stationProvider, placeProvider },
     near
   );
-  return NextResponse.json({ candidates });
+  if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+  return NextResponse.json({ candidates: result.candidates, notice: result.notice });
 }

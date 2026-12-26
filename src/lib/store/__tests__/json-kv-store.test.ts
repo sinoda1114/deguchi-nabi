@@ -25,6 +25,7 @@ vi.mock("@/lib/store/json-file-store", () => ({
   }),
 }));
 
+const { writeCollection } = await import("@/lib/store/json-file-store");
 const { JsonKvStore } = await import("../json-kv-store");
 
 function rowsOf(collection: string): JsonKvRow[] {
@@ -233,5 +234,28 @@ describe("JsonKvStore", () => {
       ).resolves.toBeUndefined();
       await expect(store.get("gate", "st_1")).resolves.toBeNull();
     });
+  });
+});
+
+describe("JsonKvStore.setMany", () => {
+  test("複数件を1回のファイル書き込みで保存し、既存の件の createdAt は保つ", async () => {
+    const store = new JsonKvStore();
+    await store.set("bulk", "a", 1, { ttlDays: null });
+    const createdAt = rowsOf("bulk")[0].createdAt;
+    vi.mocked(writeCollection).mockClear();
+
+    await store.setMany(
+      "bulk",
+      [
+        { key: "a", value: 2 },
+        { key: "b", value: 3 },
+      ],
+      { ttlDays: null }
+    );
+
+    expect(writeCollection).toHaveBeenCalledTimes(1);
+    expect((await store.get("bulk", "a"))?.value).toBe(2);
+    expect((await store.get("bulk", "b"))?.value).toBe(3);
+    expect(rowsOf("bulk").find((row) => row.key === "a")?.createdAt).toBe(createdAt);
   });
 });

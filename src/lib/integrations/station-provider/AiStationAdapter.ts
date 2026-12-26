@@ -29,6 +29,7 @@ import {
   fetchNearestStationsFromHeartRails,
   searchStationsFromHeartRails,
 } from "./heartrails";
+import { LookupUnavailableError } from "@/lib/integrations/lookup-unavailable-error";
 import { getKvCacheStore } from "@/lib/store/kv-cache-store";
 import type {
   BoardingPosition,
@@ -157,8 +158,6 @@ export class AiStationAdapter implements StationProviderPort {
 
   async searchStations(query: string): Promise<Station[]> {
     const fromApi = await searchStationsFromHeartRails(query);
-    if (!fromApi || fromApi.length === 0) return [];
-
     const limited = fromApi.slice(0, MAX_SEARCH_RESULTS);
     await this.cacheNearbyStations(limited);
 
@@ -197,13 +196,18 @@ export class AiStationAdapter implements StationProviderPort {
     stationId: string,
     decoded: Station
   ): Promise<Station | null> {
-    const refetched = await fetchNearestStationsFromHeartRails(
-      decoded.latitude,
-      decoded.longitude
-    );
-    const matched = refetched?.find((s) => s.stationId === stationId);
-
-    return matched ?? decoded;
+    try {
+      const refetched = await fetchNearestStationsFromHeartRails(
+        decoded.latitude,
+        decoded.longitude
+      );
+      return refetched.find((s) => s.stationId === stationId) ?? decoded;
+    } catch (error) {
+      if (!(error instanceof LookupUnavailableError)) throw error;
+      // 路線のない結果を残すと、プロセスが終わるまで再照会されなくなる。
+      this.heartRailsStationCache.delete(stationId);
+      return decoded;
+    }
   }
 
   async getPlatforms(_stationId: string): Promise<never[]> {
@@ -218,8 +222,6 @@ export class AiStationAdapter implements StationProviderPort {
     limit: number
   ): Promise<Station[]> {
     const fromApi = await fetchNearestStationsFromHeartRails(latitude, longitude);
-    if (!fromApi || fromApi.length === 0) return [];
-
     const limited = fromApi.slice(0, limit);
     await this.cacheNearbyStations(limited);
 
@@ -238,11 +240,10 @@ export class AiStationAdapter implements StationProviderPort {
    */
   private async cacheNearbyStations(stations: Station[]): Promise<void> {
     if (stations.length === 0) return;
-    const store = getKvCacheStore();
-    await Promise.all(
-      stations.map((station) =>
-        store.set(NEARBY_STATION_CACHE, station.stationId, station, { ttlDays: null })
-      )
+    await getKvCacheStore().setMany(
+      NEARBY_STATION_CACHE,
+      stations.map((station) => ({ key: station.stationId, value: station })),
+      { ttlDays: null }
     );
   }
 

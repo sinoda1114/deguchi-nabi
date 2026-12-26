@@ -1,6 +1,7 @@
 import type { Coordinates, Destination } from "@/lib/domain/station";
 import type { StationProviderPort } from "@/lib/integrations/station-provider/StationProviderPort";
 import { haversineMeters } from "@/lib/geo/haversine";
+import { LookupUnavailableError } from "@/lib/integrations/lookup-unavailable-error";
 import type { PlaceProviderPort } from "./PlaceProviderPort";
 
 const SEARCH_URL = "https://places.googleapis.com/v1/places:searchText";
@@ -64,6 +65,30 @@ function isWithinCandidateDistance(place: GooglePlace, near: Coordinates): boole
   return distance <= MAX_CANDIDATE_DISTANCE_METERS;
 }
 
+async function fetchFromPlaces(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+  } catch (error) {
+    throw new LookupUnavailableError("Google Places", { cause: error });
+  }
+}
+
+function toDestination(place: GooglePlace, nearestStationCandidates: string[]): Destination {
+  return {
+    destinationId: place.id,
+    name: place.displayName?.text ?? "",
+    category: "facility",
+    address: place.formattedAddress ?? "",
+    latitude: place.location?.latitude ?? 0,
+    longitude: place.location?.longitude ?? 0,
+    nearestStationCandidates,
+    // フィールドマスクで明示的に要求しているため、値が無ければ「確認したが無い」
+    // ことを意味する null にする(未確認を表す undefined とは区別する)。
+    websiteUri: place.websiteUri ?? null,
+    businessStatus: toDestinationBusinessStatus(place.businessStatus),
+  };
+}
+
 /**
  * Google Places API (Text Search / Place Details, New) を使う本番用アダプター。
  * 最寄り駅候補は Google 側が返さないため、位置情報から stationProvider で解決する。
@@ -78,7 +103,7 @@ export class GooglePlaceAdapter implements PlaceProviderPort {
     const normalized = query.trim();
     if (!normalized) return [];
 
-    const res = await fetch(SEARCH_URL, {
+    const res = await fetchFromPlaces(SEARCH_URL, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -100,10 +125,9 @@ export class GooglePlaceAdapter implements PlaceProviderPort {
             }
           : {}),
       }),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
 
-    if (!res.ok) return [];
+    if (!res.ok) throw new LookupUnavailableError("Google Places");
     const data = (await res.json()) as { places?: GooglePlace[] };
     const places = data.places ?? [];
 
@@ -115,7 +139,9 @@ export class GooglePlaceAdapter implements PlaceProviderPort {
       return true;
     });
 
-    return Promise.all(filtered.map((place) => this.toDestination(place)));
+    // 候補ごとに最寄り駅を引くと、一番遅い1件を待つことになる。最寄り駅は経路の検索時と
+    // 出発地との入れ替え時に、選ばれた1件だけ引く。
+    return filtered.map((place) => toDestination(place, []));
   }
 
   async getPlace(placeId: string): Promise<Destination | null> {
@@ -124,7 +150,7 @@ export class GooglePlaceAdapter implements PlaceProviderPort {
     // languageCode はヘッダーではなくクエリパラメータで指定する必要がある
     // (Place Details, New の仕様)。省略するとGoogle既定言語(英語名等)が
     // 返り、日本語検索で選んだ場所なのに目的地名が英語表記になってしまう。
-    const res = await fetch(
+    const res = await fetchFromPlaces(
       `${DETAILS_URL}/${encodeURIComponent(placeId)}?languageCode=ja&regionCode=JP`,
       {
         headers: {
@@ -132,37 +158,25 @@ export class GooglePlaceAdapter implements PlaceProviderPort {
           "X-Goog-Api-Key": this.apiKey,
           "X-Goog-FieldMask": DETAILS_FIELD_MASK,
         },
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       }
     );
 
-    if (!res.ok) return null;
+    // 400 と 404 は、施設 ID が無効か、施設がなくなったことを表す。
+    if (res.status === 400 || res.status === 404) return null;
+    if (!res.ok) throw new LookupUnavailableError("Google Places");
     const place = (await res.json()) as GooglePlace;
     // 閉店確定の場所は目的地として扱わない(既存の「見つかりません」フローに委ねる)。
     if (place.businessStatus === "CLOSED_PERMANENTLY") return null;
-    return this.toDestination(place);
-  }
-
-  private async toDestination(place: GooglePlace): Promise<Destination> {
-    const latitude = place.location?.latitude;
-    const longitude = place.location?.longitude;
-    const nearestStations =
-      latitude != null && longitude != null
-        ? await this.stationProvider.nearestStations(latitude, longitude, 1)
-        : [];
-
-    return {
-      destinationId: place.id,
-      name: place.displayName?.text ?? "",
-      category: "facility",
-      address: place.formattedAddress ?? "",
-      latitude: latitude ?? 0,
-      longitude: longitude ?? 0,
-      nearestStationCandidates: nearestStations.map((s) => s.stationId),
-      // フィールドマスクで明示的に要求しているため、値が無ければ「確認したが無い」
-      // ことを意味する null にする(未確認を表す undefined とは区別する)。
-      websiteUri: place.websiteUri ?? null,
-      businessStatus: toDestinationBusinessStatus(place.businessStatus),
-    };
+    const nearestStations = place.location
+      ? await this.stationProvider.nearestStations(
+          place.location.latitude,
+          place.location.longitude,
+          1
+        )
+      : [];
+    return toDestination(
+      place,
+      nearestStations.map((s) => s.stationId)
+    );
   }
 }

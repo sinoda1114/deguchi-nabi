@@ -34,13 +34,18 @@ const YOKOHAMA_STATION: Station = {
   longitude: 139.622,
 };
 
+const fetchNearestStation = vi.fn(async () => null);
+
 describe("swapOriginAndDestination", () => {
   test("出発地がhome_station、目的地が駅の場合、home_stationのStationをそのまま目的地に、目的地の駅情報を出発地にする", async () => {
     const origin: OriginChoice = { type: "home_station", label: "渋谷駅" };
     const destination: SearchCandidate = { kind: "station", station: NISHIYA_STATION };
     const fetchStation = vi.fn();
 
-    const result = await swapOriginAndDestination(origin, destination, HOME_STATION, fetchStation);
+    const result = await swapOriginAndDestination(origin, destination, HOME_STATION, {
+      fetchStation,
+      fetchNearestStation,
+    });
 
     expect(result).not.toBeNull();
     expect(result?.newOrigin).toEqual({
@@ -66,7 +71,10 @@ describe("swapOriginAndDestination", () => {
       stationId === NISHIYA_STATION.stationId ? NISHIYA_STATION : null
     );
 
-    const result = await swapOriginAndDestination(origin, destination, null, fetchStation);
+    const result = await swapOriginAndDestination(origin, destination, null, {
+      fetchStation,
+      fetchNearestStation,
+    });
 
     expect(result).not.toBeNull();
     expect(result?.newOrigin).toEqual({
@@ -98,7 +106,10 @@ describe("swapOriginAndDestination", () => {
       stationId === YOKOHAMA_STATION.stationId ? YOKOHAMA_STATION : null
     );
 
-    const result = await swapOriginAndDestination(origin, destination, HOME_STATION, fetchStation);
+    const result = await swapOriginAndDestination(origin, destination, HOME_STATION, {
+      fetchStation,
+      fetchNearestStation,
+    });
 
     expect(result).not.toBeNull();
     expect(result?.newOrigin).toEqual({
@@ -128,10 +139,39 @@ describe("swapOriginAndDestination", () => {
     };
     const fetchStation = vi.fn();
 
-    const result = await swapOriginAndDestination(origin, destination, HOME_STATION, fetchStation);
+    const result = await swapOriginAndDestination(origin, destination, HOME_STATION, {
+      fetchStation,
+      fetchNearestStation,
+    });
 
     expect(result).toBeNull();
     expect(fetchStation).not.toHaveBeenCalled();
+  });
+
+  test("検索の候補から選んだ施設(最寄り駅なし)は、座標から最寄り駅を引いて出発地にする", async () => {
+    const destination: SearchCandidate = {
+      kind: "place",
+      destination: {
+        destinationId: "dest_3",
+        name: "ランドマークタワー",
+        category: "facility",
+        address: "横浜市西区みなとみらい",
+        latitude: 35.454,
+        longitude: 139.631,
+        nearestStationCandidates: [],
+      },
+    };
+    const fetchNearest = vi.fn(async () => YOKOHAMA_STATION);
+
+    const result = await swapOriginAndDestination(
+      { type: "home_station", label: "渋谷駅" },
+      destination,
+      HOME_STATION,
+      { fetchStation: vi.fn(), fetchNearestStation: fetchNearest }
+    );
+
+    expect(fetchNearest).toHaveBeenCalledWith({ lat: 35.454, lng: 139.631 });
+    expect(result?.newOrigin).toMatchObject({ stationId: YOKOHAMA_STATION.stationId });
   });
 
   test("stationのAPIフェッチが失敗(null)した場合はnullを返す(入れ替え不可)", async () => {
@@ -143,7 +183,10 @@ describe("swapOriginAndDestination", () => {
     const destination: SearchCandidate = { kind: "station", station: YOKOHAMA_STATION };
     const fetchStation = vi.fn(async () => null);
 
-    const result = await swapOriginAndDestination(origin, destination, null, fetchStation);
+    const result = await swapOriginAndDestination(origin, destination, null, {
+      fetchStation,
+      fetchNearestStation,
+    });
 
     expect(result).toBeNull();
   });
@@ -153,7 +196,10 @@ describe("swapOriginAndDestination", () => {
     const destination: SearchCandidate = { kind: "station", station: YOKOHAMA_STATION };
     const fetchStation = vi.fn();
 
-    const result = await swapOriginAndDestination(origin, destination, null, fetchStation);
+    const result = await swapOriginAndDestination(origin, destination, null, {
+      fetchStation,
+      fetchNearestStation,
+    });
 
     expect(result).toBeNull();
     expect(fetchStation).not.toHaveBeenCalled();

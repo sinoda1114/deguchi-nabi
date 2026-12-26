@@ -1,9 +1,9 @@
+import { LookupUnavailableError } from "@/lib/integrations/lookup-unavailable-error";
 import { describe, expect, test } from "vitest";
 import {
   candidateLabel,
   isSameFavoriteTarget,
   parseCoordinatesParam,
-  resolveArrivalStationId,
   searchDestinationCandidates,
   toFavoriteDestinationInput,
   toSearchCandidate,
@@ -34,26 +34,6 @@ const DESTINATION: Destination = {
   longitude: 0,
   nearestStationCandidates: ["st_1", "st_2"],
 };
-
-describe("resolveArrivalStationId", () => {
-  test("station candidate はそのまま stationId を返す", () => {
-    const candidate: SearchCandidate = { kind: "station", station: STATION };
-    expect(resolveArrivalStationId(candidate)).toBe("st_1");
-  });
-
-  test("place candidate は最寄り駅候補の先頭を返す", () => {
-    const candidate: SearchCandidate = { kind: "place", destination: DESTINATION };
-    expect(resolveArrivalStationId(candidate)).toBe("st_1");
-  });
-
-  test("最寄り駅候補が無い place candidate は null を返す", () => {
-    const candidate: SearchCandidate = {
-      kind: "place",
-      destination: { ...DESTINATION, nearestStationCandidates: [] },
-    };
-    expect(resolveArrivalStationId(candidate)).toBeNull();
-  });
-});
 
 describe("candidateLabel", () => {
   test("station candidate は駅名を返す", () => {
@@ -208,6 +188,46 @@ describe("searchDestinationCandidates", () => {
     await searchDestinationCandidates("スターバックス", deps);
 
     expect(receivedArgs[0]).toEqual(["スターバックス", undefined]);
+  });
+});
+
+describe("searchDestinationCandidates の障害", () => {
+  const fail = () => Promise.reject(new LookupUnavailableError("テスト"));
+
+  function search(
+    searchStations: () => Promise<Station[]>,
+    searchPlaces: () => Promise<Destination[]>
+  ) {
+    return searchDestinationCandidates("渋谷", {
+      stationProvider: { searchStations } as unknown as StationProviderPort,
+      placeProvider: { searchPlaces } as unknown as PlaceProviderPort,
+    });
+  }
+
+  test("施設の検索だけが失敗したら、駅の候補を理由つきで返す", async () => {
+    expect(await search(async () => [STATION], fail)).toEqual({
+      ok: true,
+      candidates: [{ kind: "station", station: STATION }],
+      notice: "施設の検索に失敗したため、駅だけを表示しています。",
+    });
+  });
+
+  test("駅の検索だけが失敗したら、施設の候補を理由つきで返す", async () => {
+    expect(await search(fail, async () => [DESTINATION])).toEqual({
+      ok: true,
+      candidates: [{ kind: "place", destination: DESTINATION }],
+      notice: "駅の検索に失敗したため、施設だけを表示しています。",
+    });
+  });
+
+  test("失敗して候補が1つもなければ、0件ではなく 503 にする", async () => {
+    expect(await search(async () => [], fail)).toMatchObject({ ok: false, status: 503 });
+  });
+
+  test("検索先の障害以外の例外は隠さない", async () => {
+    await expect(search(async () => [], () => Promise.reject(new TypeError("bug")))).rejects.toThrow(
+      TypeError
+    );
   });
 });
 

@@ -21,7 +21,7 @@ vi.mock("@/lib/rate-limit/ip-rate-limit", () => ({
   checkAiSearchQuota: async () => ({ kind: "allowed" }),
 }));
 vi.mock("@/lib/store/kv-cache-store", () => ({
-  getKvCacheStore: () => ({ get: async () => null, set: async () => {} }),
+  getKvCacheStore: () => ({ get: async () => null, setMany: async () => {} }),
 }));
 
 import { maxDuration as apiMaxDuration, POST } from "@/app/api/routes/search/route";
