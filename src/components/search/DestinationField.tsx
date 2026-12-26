@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Input } from "@heroui/react";
-import { ApiError, apiFetch } from "@/lib/api-client";
+import { ApiError, apiFetch, searchFailureMessage } from "@/lib/api-client";
+import { useDismiss } from "@/lib/hooks/useDismiss";
 import { useDebouncedValue } from "@/lib/hooks/useDebouncedValue";
 import type { SearchCandidate } from "@/lib/services/place-resolution";
 import {
@@ -33,10 +34,6 @@ export function candidateKey(candidate: SearchCandidate): string {
     : `place:${candidate.destination.destinationId}`;
 }
 
-function isSearchRefused(error: unknown): error is ApiError {
-  return error instanceof ApiError && (error.status === 429 || error.status === 503);
-}
-
 export function DestinationField({
   user,
   favoriteDestinations,
@@ -48,7 +45,11 @@ export function DestinationField({
   const debouncedQuery = useDebouncedValue(query, 250);
   const [candidates, setCandidates] = useState<SearchCandidate[]>([]);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [searchNotice, setSearchNotice] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  useDismiss(containerRef, open, close);
   const [favorites, setFavorites] = useState(favoriteDestinations);
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -63,16 +64,22 @@ export function DestinationField({
       params.set("lat", String(originCoordinates.lat));
       params.set("lng", String(originCoordinates.lng));
     }
-    apiFetch<{ candidates: SearchCandidate[] }>(`/api/places/search?${params.toString()}`)
+    apiFetch<{ candidates: SearchCandidate[]; notice?: string }>(
+      `/api/places/search?${params.toString()}`
+    )
       .then((res) => {
         if (cancelled) return;
         setCandidates(res.candidates);
         setSearchError(null);
+        setSearchNotice(
+          res.notice ?? (res.candidates.length === 0 ? "候補が見つかりません" : null)
+        );
       })
       .catch((error) => {
         if (cancelled) return;
         setCandidates([]);
-        setSearchError(isSearchRefused(error) ? error.message : null);
+        setSearchError(searchFailureMessage(error));
+        setSearchNotice(null);
       });
     return () => {
       cancelled = true;
@@ -145,7 +152,7 @@ export function DestinationField({
   }
 
   return (
-    <div className="relative">
+    <div ref={containerRef} className="relative">
       <label className="mb-1 flex items-center gap-1 text-xs font-bold text-[var(--foreground-muted)]">
         <SearchPictogram type="destination" className="h-3.5 w-3.5" />
         目的地
@@ -213,6 +220,11 @@ export function DestinationField({
       {searchError && !value && query.trim().length > 0 ? (
         <p role="alert" className="mt-1 text-xs text-[var(--danger)]">
           {searchError}
+        </p>
+      ) : null}
+      {searchNotice && !value && query.trim().length > 0 ? (
+        <p role="status" className="mt-1 text-xs text-[var(--foreground-muted)]">
+          {searchNotice}
         </p>
       ) : null}
 

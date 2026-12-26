@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Input } from "@heroui/react";
+import { Button } from "@heroui/react";
 import { apiFetch } from "@/lib/api-client";
 import { splitForDisclosure } from "@/lib/services/progressive-disclosure";
 import { SearchPictogram } from "./SearchPictogram";
+import { StationSearchInput } from "./StationSearchInput";
 import type { Station } from "@/lib/domain/station";
 import type { User } from "@/lib/domain/user";
 import {
@@ -41,7 +42,6 @@ export function OriginField({
   onSetLocalDefaultStation,
 }: OriginFieldProps) {
   const [manualQuery, setManualQuery] = useState("");
-  const [manualCandidates, setManualCandidates] = useState<Station[]>([]);
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
   const [nearby, setNearby] = useState<Station[]>([]);
@@ -67,6 +67,7 @@ export function OriginField({
             `/api/stations/nearest?lat=${pos.coords.latitude}&lng=${pos.coords.longitude}`
           );
           setNearby(res.stations);
+          if (res.stations.length === 0) setLocationError("近くに駅が見つかりません");
         } catch {
           setLocationError("最寄り駅の取得に失敗しました");
         } finally {
@@ -78,19 +79,6 @@ export function OriginField({
         setLocating(false);
       }
     );
-  }
-
-  async function handleManualSearch(q: string) {
-    onChange(null);
-    setManualQuery(q);
-    if (!q.trim()) {
-      setManualCandidates([]);
-      return;
-    }
-    const res = await apiFetch<{ stations: Station[] }>(
-      `/api/stations/search?q=${encodeURIComponent(q)}`
-    );
-    setManualCandidates(res.stations);
   }
 
   const { primary: primaryNearby, more: moreNearby } = splitForDisclosure(
@@ -147,33 +135,16 @@ export function OriginField({
                       ? "primary"
                       : "secondary"
                   }
-                  onPress={() => {
-                    onChange(buildStationOriginChoice(station));
-                    setManualCandidates([]);
-                  }}
+                  onPress={() => onChange(buildStationOriginChoice(station))}
                 >
                   {station.stationName}
                 </Button>
-                {!user ? (
-                  <button
-                    type="button"
-                    onClick={() => onSetLocalDefaultStation(station)}
-                    disabled={localDefaultStation?.stationId === station.stationId}
-                    aria-label={
-                      localDefaultStation?.stationId === station.stationId
-                        ? "出発地に設定済み"
-                        : "この駅を出発地にする"
-                    }
-                    aria-pressed={localDefaultStation?.stationId === station.stationId}
-                    className="shrink-0 p-1 disabled:cursor-default"
-                  >
-                    <SearchPictogram
-                      type="favorite"
-                      filled={localDefaultStation?.stationId === station.stationId}
-                      className={`h-4 w-4 ${localDefaultStation?.stationId === station.stationId ? "text-[var(--accent)]" : "text-[var(--foreground-muted)]"}`}
-                    />
-                  </button>
-                ) : null}
+                {user ? null : (
+                  <DefaultOriginButton
+                    isDefault={localDefaultStation?.stationId === station.stationId}
+                    onPress={() => onSetLocalDefaultStation(station)}
+                  />
+                )}
               </div>
             ))}
             {!showAllNearby && moreNearby.length > 0 ? (
@@ -201,56 +172,57 @@ export function OriginField({
         </>
       ) : null}
 
-      <div className="relative mt-2">
-        <Input
-          type="text"
-          value={resolveOriginInputValue(value, effectiveHomeStation, manualQuery)}
+      <div className="mt-2">
+        <StationSearchInput
+          label="出発駅を検索"
           placeholder="駅名で指定"
-          aria-label="出発駅を検索"
-          onChange={(e) => handleManualSearch(e.target.value)}
+          text={resolveOriginInputValue(value, effectiveHomeStation, manualQuery)}
+          query={value ? "" : manualQuery}
+          onTextChange={(text) => {
+            onChange(null);
+            setManualQuery(text);
+          }}
+          onSelect={(station) => onChange(buildStationOriginChoice(station))}
+          renderAction={
+            user
+              ? undefined
+              : (station) => (
+                  <DefaultOriginButton
+                    isDefault={localDefaultStation?.stationId === station.stationId}
+                    onPress={() => onSetLocalDefaultStation(station)}
+                    className="mr-2"
+                  />
+                )
+          }
         />
-        {!value && manualCandidates.length > 0 ? (
-          <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] shadow-lg">
-            {manualCandidates.map((station) => (
-              <li key={station.stationId} className="flex items-center gap-1 hover:bg-[var(--surface-raised)]">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onChange(buildStationOriginChoice(station));
-                    setManualCandidates([]);
-                  }}
-                  className="flex-1 px-3 py-2 text-left text-sm"
-                >
-                  {station.stationName}
-                </button>
-                {!user ? (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onSetLocalDefaultStation(station);
-                    }}
-                    disabled={localDefaultStation?.stationId === station.stationId}
-                    aria-label={
-                      localDefaultStation?.stationId === station.stationId
-                        ? "出発地に設定済み"
-                        : "この駅を出発地にする"
-                    }
-                    aria-pressed={localDefaultStation?.stationId === station.stationId}
-                    className="mr-2 shrink-0 p-1 disabled:cursor-default"
-                  >
-                    <SearchPictogram
-                      type="favorite"
-                      filled={localDefaultStation?.stationId === station.stationId}
-                      className={`h-4 w-4 ${localDefaultStation?.stationId === station.stationId ? "text-[var(--accent)]" : "text-[var(--foreground-muted)]"}`}
-                    />
-                  </button>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        ) : null}
       </div>
     </div>
+  );
+}
+
+function DefaultOriginButton({
+  isDefault,
+  onPress,
+  className = "",
+}: {
+  isDefault: boolean;
+  onPress: () => void;
+  className?: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onPress}
+      disabled={isDefault}
+      aria-label={isDefault ? "出発地に設定済み" : "この駅を出発地にする"}
+      aria-pressed={isDefault}
+      className={`shrink-0 p-1 disabled:cursor-default ${className}`}
+    >
+      <SearchPictogram
+        type="favorite"
+        filled={isDefault}
+        className={`h-4 w-4 ${isDefault ? "text-[var(--accent)]" : "text-[var(--foreground-muted)]"}`}
+      />
+    </button>
   );
 }

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, test, vi, afterEach } from "vitest";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot, hydrateRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import type { Station } from "@/lib/domain/station";
 import type { User } from "@/lib/domain/user";
 
@@ -145,11 +146,11 @@ describe("SearchForm 目的地検索の位置バイアスは選択中の出発�
       typeInto(originInput, "名古屋");
     });
     await act(async () => {
-      await Promise.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 300));
     });
 
     const nagoyaButton = Array.from(container.querySelectorAll("button")).find(
-      (button) => button.textContent === NAGOYA.stationName
+      (button) => button.textContent?.startsWith(NAGOYA.stationName)
     );
     expect(nagoyaButton).toBeDefined();
     act(() => {
@@ -184,7 +185,7 @@ describe("SearchForm 目的地検索の位置バイアスは選択中の出発�
       typeInto(originInput, "名古屋");
     });
     await act(async () => {
-      await Promise.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 300));
     });
 
     const destInput = container.querySelector('input[aria-label="目的地"]') as HTMLInputElement;
@@ -231,5 +232,69 @@ describe("SearchForm 目的地検索の位置バイアスは選択中の出発�
     expect(params).not.toBeNull();
     expect(params?.get("lat")).toBe(String(NAGOYA.latitude));
     expect(params?.get("lng")).toBe(String(NAGOYA.longitude));
+  });
+});
+
+describe("SearchForm の下書き", () => {
+  const DRAFT_KEY = "deguchi-nabi:search-form-draft";
+  let container: HTMLDivElement;
+  let root: Root;
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    window.sessionStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  async function reload() {
+    const { SearchForm } = await import("../SearchForm");
+    const form = <SearchForm user={USER} homeStation={NISHIYA} />;
+    const browserWindow = globalThis.window;
+    vi.stubGlobal("window", undefined);
+    const html = renderToString(form);
+    vi.stubGlobal("window", browserWindow);
+    container = document.body.appendChild(document.createElement("div"));
+    container.innerHTML = html;
+    const mismatches: unknown[] = [];
+    await act(async () => {
+      root = hydrateRoot(container, form, { onRecoverableError: (e) => mismatches.push(e) });
+    });
+    return mismatches;
+  }
+
+  test("再読み込みしても、選んだモードの表示と下書きが一致する", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    window.sessionStorage.setItem(
+      DRAFT_KEY,
+      JSON.stringify({
+        origin: null,
+        destination: { kind: "station", station: NAGOYA },
+        mode: "fastest",
+      })
+    );
+
+    const mismatches = await reload();
+
+    const selected = [...container.querySelectorAll('[aria-checked="true"], [aria-pressed="true"]')];
+    expect(selected.map((e) => e.textContent).join()).toContain("最短");
+    expect(container.querySelector<HTMLInputElement>('input[aria-label="目的地"]')?.value).toBe(
+      NAGOYA.stationName
+    );
+    expect(JSON.parse(window.sessionStorage.getItem(DRAFT_KEY)!).mode).toBe("fastest");
+    expect(mismatches).toEqual([]);
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+
+  test("sessionStorage が使えなくても画面を表示する", async () => {
+    const denied = () => {
+      throw new DOMException("denied", "SecurityError");
+    };
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(denied);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(denied);
+
+    await reload();
+
+    expect(container.querySelector('input[aria-label="目的地"]')).not.toBeNull();
   });
 });
