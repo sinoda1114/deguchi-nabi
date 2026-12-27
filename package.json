@@ -18,7 +18,7 @@
     "@langfuse/vercel-ai-sdk": "6.2.0",
     "@libsql/client": "0.17.4",
     "@opentelemetry/sdk-trace-node": "2.12.2",
-    "@typesafe-ai/sdk": "0.6.0",
+    "@typesafe-ai/sdk": "0.7.0",
     "ai": "7.1.20",
     "lucide-react": "1.96.0",
     "next": "16.5.3",
