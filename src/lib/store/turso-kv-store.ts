@@ -1,5 +1,6 @@
 import type { KvCacheStore, KvEntry } from "./kv-cache-store";
 import { getTursoClient } from "./turso-client";
+import { withTursoTimeout } from "./turso-timeout";
 
 /**
  * KvCacheStore の Turso(libSQL)実装。
@@ -20,9 +21,11 @@ function addDaysIso(fromIso: string, days: number): string {
 export class TursoKvStore implements KvCacheStore {
   async get<T>(collection: string, key: string): Promise<KvEntry<T> | null> {
     try {
-      const rs = await getTursoClient().execute(
-        `SELECT value_json, verified_at, expires_at FROM ${TABLE} WHERE collection = ? AND key = ? LIMIT 1`,
-        [collection, key]
+      const rs = await withTursoTimeout(
+        getTursoClient().execute(
+          `SELECT value_json, verified_at, expires_at FROM ${TABLE} WHERE collection = ? AND key = ? LIMIT 1`,
+          [collection, key]
+        )
       );
       const row = rs.rows[0];
       if (!row) return null;
@@ -56,21 +59,23 @@ export class TursoKvStore implements KvCacheStore {
       const now = new Date().toISOString();
       const expiresAt = opts.ttlDays != null ? addDaysIso(now, opts.ttlDays) : null;
       // created_at は初回のみ保持したいので ON CONFLICT では更新しない。
-      await getTursoClient().execute(
-        `INSERT INTO ${TABLE} (collection, key, value_json, verified_at, expires_at, created_at)
-         VALUES ${entries.map(() => "(?, ?, ?, ?, ?, ?)").join(", ")}
-         ON CONFLICT(collection, key) DO UPDATE SET
-           value_json = excluded.value_json,
-           verified_at = excluded.verified_at,
-           expires_at = excluded.expires_at`,
-        entries.flatMap(({ key, value }) => [
-          collection,
-          key,
-          JSON.stringify(value),
-          now,
-          expiresAt,
-          now,
-        ])
+      await withTursoTimeout(
+        getTursoClient().execute(
+          `INSERT INTO ${TABLE} (collection, key, value_json, verified_at, expires_at, created_at)
+           VALUES ${entries.map(() => "(?, ?, ?, ?, ?, ?)").join(", ")}
+           ON CONFLICT(collection, key) DO UPDATE SET
+             value_json = excluded.value_json,
+             verified_at = excluded.verified_at,
+             expires_at = excluded.expires_at`,
+          entries.flatMap(({ key, value }) => [
+            collection,
+            key,
+            JSON.stringify(value),
+            now,
+            expiresAt,
+            now,
+          ])
+        )
       );
     } catch (error) {
       console.error(`[turso-kv-store] set 失敗: ${collection}/${entries[0].key}`, error);
