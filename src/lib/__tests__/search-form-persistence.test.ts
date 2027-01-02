@@ -11,7 +11,7 @@ const DRAFT: SearchFormDraft = {
   destination: {
     kind: "station",
     station: {
-      stationId: "st_2",
+      stationId: `hr_${encodeURIComponent("行き先")}_139.7000_35.6000`,
       stationName: "行き先駅",
       operator: "テスト鉄道",
       lines: ["テスト線"],

@@ -43,6 +43,10 @@ export function isValidStationId(value: unknown): value is string {
   return typeof value === "string" && decodeHeartRailsStationId(value) !== null;
 }
 
+export function isValidPlaceId(value: unknown): value is string {
+  return typeof value === "string" && PLACE_ID_PATTERN.test(value);
+}
+
 function parseOrigin(raw: RawRouteSearchParams): OriginRequest | null {
   if (raw.originType === "home_station") return { type: "home_station" };
   return isValidStationId(raw.originStationId)
@@ -56,7 +60,7 @@ function parseDestination(raw: RawRouteSearchParams): DestinationRequest | null 
     return isValidStationId(id) ? { type: "station", stationId: id } : null;
   }
   if (raw.destinationType === "place") {
-    return typeof id === "string" && PLACE_ID_PATTERN.test(id) ? { type: "place", placeId: id } : null;
+    return isValidPlaceId(id) ? { type: "place", placeId: id } : null;
   }
   return null;
 }
