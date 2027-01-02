@@ -10,6 +10,7 @@ export const MOCK_URL = `http://127.0.0.1:${MOCK_PORT}`;
 // ここで渡す環境変数は .env.local より優先されるため、手元の本番用の接続先は使われない。
 export default defineConfig({
   testDir: "./e2e",
+  globalTeardown: "./e2e/global-teardown.ts",
   forbidOnly: !!process.env.CI,
   reporter: [["list"], ["html", { open: "never" }]],
   timeout: 60_000,
