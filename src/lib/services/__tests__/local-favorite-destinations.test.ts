@@ -9,8 +9,12 @@ import {
 } from "../local-favorite-destinations";
 import type { Destination, Station } from "@/lib/domain/station";
 
+function stationIdOf(name: string): string {
+  return `hr_${encodeURIComponent(name)}_139.7000_35.6000`;
+}
+
 const STATION: Station = {
-  stationId: "st_1",
+  stationId: stationIdOf("テスト"),
   stationName: "テスト駅",
   operator: "テスト鉄道",
   lines: ["テスト線"],
@@ -19,7 +23,11 @@ const STATION: Station = {
   longitude: 0,
 };
 
-const OTHER_STATION: Station = { ...STATION, stationId: "st_2", stationName: "別のテスト駅" };
+const OTHER_STATION: Station = {
+  ...STATION,
+  stationId: stationIdOf("別のテスト"),
+  stationName: "別のテスト駅",
+};
 
 const DESTINATION: Destination = {
   destinationId: "dest_1",
@@ -28,7 +36,7 @@ const DESTINATION: Destination = {
   address: "東京都テスト区1-1-1",
   latitude: 0,
   longitude: 0,
-  nearestStationCandidates: ["st_1"],
+  nearestStationCandidates: [STATION.stationId],
 };
 
 function addOk(input: Parameters<typeof addLocalFavoriteDestination>[0]) {
@@ -94,14 +102,18 @@ describe("local-favorite-destinations", () => {
 
   test("登録上限(20件)に達すると失敗を返す", () => {
     for (let i = 0; i < 20; i++) {
-      const station: Station = { ...STATION, stationId: `st_${i}`, stationName: `駅${i}` };
+      const station: Station = {
+        ...STATION,
+        stationId: stationIdOf(`駅${i}`),
+        stationName: `駅${i}`,
+      };
       const result = addLocalFavoriteDestination({ kind: "station", station, label: `駅${i}` });
       expect(result.ok).toBe(true);
     }
 
     const overLimit = addLocalFavoriteDestination({
       kind: "station",
-      station: { ...STATION, stationId: "st_over", stationName: "上限超過駅" },
+      station: { ...STATION, stationId: stationIdOf("上限超過"), stationName: "上限超過駅" },
       label: "上限超過駅",
     });
 
@@ -131,13 +143,42 @@ describe("local-favorite-destinations", () => {
     expect(listLocalFavoriteDestinations()).toEqual([valid]);
   });
 
+  test("保存の API が断る行き先は読み捨て、ほかの行き先は残す", () => {
+    const station = addOk({ kind: "station", station: STATION, label: "テスト駅" });
+    const place = addOk({ kind: "place", destination: DESTINATION, label: "テスト施設" });
+    window.localStorage.setItem(
+      "deguchi-nabi:local-favorite-destinations",
+      JSON.stringify([
+        { ...station, station: { ...STATION, stationId: "st_1" } },
+        { ...station, station: { ...STATION, stationName: "駅".repeat(10_000) } },
+        { ...station, station: { ...STATION, latitude: 90.1 } },
+        { ...place, destination: { ...DESTINATION, destinationId: "a b" } },
+        { ...place, destination: { ...DESTINATION, category: "unknown" } },
+        station,
+        place,
+      ])
+    );
+
+    expect(listLocalFavoriteDestinations()).toEqual([station, place]);
+  });
+
+  test("余分な項目は捨てて、行き先は残す", () => {
+    const station = addOk({ kind: "station", station: STATION, label: "テスト駅" });
+    window.localStorage.setItem(
+      "deguchi-nabi:local-favorite-destinations",
+      JSON.stringify([{ ...station, station: { ...STATION, extra: "x" } }])
+    );
+
+    expect(listLocalFavoriteDestinations()).toEqual([station]);
+  });
+
   test("localStorageを直接書き換えて上限を超える件数を仕込んでも、読み出し時に上限件数で切り詰める", () => {
     const items = Array.from({ length: 30 }, (_, i) => ({
       favoriteDestinationId: `fd_${i}`,
       userId: LOCAL_USER_ID,
       createdAt: "2026-01-01T00:00:00.000Z",
       kind: "station" as const,
-      station: { ...STATION, stationId: `st_${i}`, stationName: `駅${i}` },
+      station: { ...STATION, stationId: stationIdOf(`駅${i}`), stationName: `駅${i}` },
       label: `駅${i}`,
     }));
     window.localStorage.setItem("deguchi-nabi:local-favorite-destinations", JSON.stringify(items));

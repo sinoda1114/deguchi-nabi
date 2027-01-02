@@ -35,6 +35,16 @@ const NAGOYA: Station = {
   longitude: 136.881537,
 };
 
+const YOKOHAMA: Station = {
+  stationId: `hr_${encodeURIComponent("横浜")}_139.6199_35.4658`,
+  stationName: "横浜駅",
+  operator: "",
+  lines: ["相鉄本線"],
+  prefecture: "神奈川県",
+  latitude: 35.4658,
+  longitude: 139.6199,
+};
+
 const USER: User = {
   userId: "u1",
   email: "a@example.com",
@@ -269,7 +279,7 @@ describe("SearchForm の下書き", () => {
       DRAFT_KEY,
       JSON.stringify({
         origin: null,
-        destination: { kind: "station", station: NAGOYA },
+        destination: { kind: "station", station: YOKOHAMA },
         mode: "fastest",
       })
     );
@@ -280,7 +290,7 @@ describe("SearchForm の下書き", () => {
       "fastest"
     );
     expect(container.querySelector<HTMLInputElement>('input[aria-label="目的地"]')?.value).toBe(
-      NAGOYA.stationName
+      YOKOHAMA.stationName
     );
     expect(JSON.parse(window.sessionStorage.getItem(DRAFT_KEY)!).mode).toBe("fastest");
     expect(mismatches).toEqual([]);
@@ -297,5 +307,56 @@ describe("SearchForm の下書き", () => {
     await reload();
 
     expect(container.querySelector('input[aria-label="目的地"]')).not.toBeNull();
+  });
+});
+
+describe("SearchForm 端末に保存した行き先の移行", () => {
+  const FAVORITES_KEY = "deguchi-nabi:local-favorite-destinations";
+  let container: HTMLDivElement;
+  let root: Root;
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    vi.unstubAllGlobals();
+  });
+
+  test("保存の API が断る行き先は送らず、正しい行き先だけを送る", async () => {
+    const favorite = (id: string, station: object) => ({
+      favoriteDestinationId: id,
+      userId: "local",
+      kind: "station",
+      station,
+      label: "駅",
+      createdAt: "2026-01-01T00:00:00.000Z",
+    });
+    window.localStorage.setItem(
+      FAVORITES_KEY,
+      JSON.stringify([
+        favorite("bad-id", { ...YOKOHAMA, stationId: "st_yokohama" }),
+        favorite("too-long", { ...YOKOHAMA, stationName: "駅".repeat(10_000) }),
+        favorite("valid", YOKOHAMA),
+      ])
+    );
+    const sent: unknown[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) !== "/api/favorite-destinations") {
+        throw new Error(`unexpected fetch: ${String(input)}`);
+      }
+      sent.push(JSON.parse(String(init?.body)));
+      return Response.json({ favoriteDestination: {} });
+    });
+
+    const { SearchForm } = await import("../SearchForm");
+    container = document.body.appendChild(document.createElement("div"));
+    root = createRoot(container);
+    await act(async () => {
+      root.render(<SearchForm user={USER} homeStation={NISHIYA} favoriteDestinations={[]} />);
+    });
+
+    await vi.waitFor(() => expect(window.localStorage.getItem(FAVORITES_KEY)).toBe("[]"));
+    expect(sent).toEqual([{ candidate: { kind: "station", station: YOKOHAMA } }]);
   });
 });
