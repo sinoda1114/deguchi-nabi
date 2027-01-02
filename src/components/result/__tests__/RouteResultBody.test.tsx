@@ -146,6 +146,8 @@ vi.mock("@/lib/integrations", () => ({
   },
 }));
 
+import { RouteResultBody } from "@/components/result/RouteResultBody";
+
 const ORIGIN = { type: "station" as const, stationId: "origin" };
 const DESTINATION = { type: "station" as const, stationId: "destination" };
 
@@ -159,7 +161,6 @@ describe("RouteResultBody", () => {
 
   test("accessibleモードでエレベーター情報が確認できない場合、通常表示にならずエラー画面を返し、履歴も保存しない", async () => {
     getFacilitiesMock.mockResolvedValue([]);
-    const { RouteResultBody } = await import("@/components/result/RouteResultBody");
 
     const element = await RouteResultBody({
       searchDeadline: searchDeadlineFromNow(),
@@ -178,7 +179,6 @@ describe("RouteResultBody", () => {
 
   test("accessibleモードでエレベーター情報が確認できる場合、通常表示になり履歴も保存する", async () => {
     getFacilitiesMock.mockResolvedValue(FACILITIES_WITH_ELEVATOR);
-    const { RouteResultBody } = await import("@/components/result/RouteResultBody");
 
     const element = await RouteResultBody({
       searchDeadline: searchDeadlineFromNow(),
@@ -205,7 +205,6 @@ describe("RouteResultBody", () => {
       longitude: 0,
       nearestStationCandidates: ["origin"],
     });
-    const { RouteResultBody } = await import("@/components/result/RouteResultBody");
 
     const html = renderToStaticMarkup(
       await RouteResultBody({
@@ -233,7 +232,6 @@ describe("RouteResultBody", () => {
           resolveFacilities = resolve;
         })
     );
-    const { RouteResultBody } = await import("@/components/result/RouteResultBody");
 
     await RouteResultBody({
       searchDeadline: searchDeadlineFromNow(),
@@ -249,7 +247,6 @@ describe("RouteResultBody", () => {
 
   test("正常系では出発駅・到着駅を入れ替えた「帰りのルートを見る」リンクを表示する", async () => {
     getFacilitiesMock.mockResolvedValue(FACILITIES_WITH_ELEVATOR);
-    const { RouteResultBody } = await import("@/components/result/RouteResultBody");
 
     const element = await RouteResultBody({
       searchDeadline: searchDeadlineFromNow(),
@@ -268,7 +265,6 @@ describe("RouteResultBody", () => {
 
   test("再試行可能なエラー(バリアフリー経路の設備情報を確認できない場合)では「もう一度検索」ボタンも表示する", async () => {
     getFacilitiesMock.mockResolvedValue([]);
-    const { RouteResultBody } = await import("@/components/result/RouteResultBody");
 
     const element = await RouteResultBody({
       searchDeadline: searchDeadlineFromNow(),
@@ -285,7 +281,6 @@ describe("RouteResultBody", () => {
 
   test("再試行可能なエラー(AI生成失敗の可能性がある経路探索自体の失敗)では「もう一度検索」ボタンも表示する", async () => {
     findRailRoutesMock.mockResolvedValue([]);
-    const { RouteResultBody } = await import("@/components/result/RouteResultBody");
 
     const element = await RouteResultBody({
       searchDeadline: searchDeadlineFromNow(),
@@ -302,8 +297,6 @@ describe("RouteResultBody", () => {
   });
 
   test("再試行不可能なエラー(駅・施設IDが解決できない)では「もう一度検索」ボタンを表示しない", async () => {
-    const { RouteResultBody } = await import("@/components/result/RouteResultBody");
-
     const element = await RouteResultBody({
       searchDeadline: searchDeadlineFromNow(),
       origin: ORIGIN,

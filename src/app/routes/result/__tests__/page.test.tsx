@@ -27,6 +27,8 @@ vi.mock("@/lib/rate-limit/ip-rate-limit", async () => {
   };
 });
 
+import RouteResultPage from "@/app/routes/result/page";
+
 const YOKOHAMA = `hr_${encodeURIComponent("横浜")}_139.6199_35.4658`;
 
 /**
@@ -44,8 +46,6 @@ describe("RouteResultPage", () => {
   });
 
   test("再試行不可能なエラー(検索条件不足)では「もう一度検索」ボタンを表示しない", async () => {
-    const { default: RouteResultPage } = await import("@/app/routes/result/page");
-
     const element = await RouteResultPage({
       searchParams: Promise.resolve({ mode: "easy" }),
     });
@@ -57,8 +57,6 @@ describe("RouteResultPage", () => {
   });
 
   test("駅名が上限を超える駅IDはレートリミット判定にもAI呼び出しにも進まない", async () => {
-    const { default: RouteResultPage } = await import("@/app/routes/result/page");
-
     const element = await RouteResultPage({
       searchParams: Promise.resolve({
         originType: "home_station",
@@ -74,8 +72,6 @@ describe("RouteResultPage", () => {
   });
 
   test("バリアフリーは検索せずに確認できないと案内し、再試行も勧めない", async () => {
-    const { default: RouteResultPage } = await import("@/app/routes/result/page");
-
     const element = await RouteResultPage({
       searchParams: Promise.resolve({
         originType: "home_station",
@@ -94,7 +90,6 @@ describe("RouteResultPage", () => {
 
   test("レートリミット超過時はAI呼び出しへ進まずエラー画面を表示する", async () => {
     checkRoutesSearchRateLimitMock.mockResolvedValue({ kind: "limited", retryAfterSeconds: 42 });
-    const { default: RouteResultPage } = await import("@/app/routes/result/page");
 
     const element = await RouteResultPage({
       searchParams: Promise.resolve({
@@ -112,7 +107,6 @@ describe("RouteResultPage", () => {
 
   test("レートリミットのストアが使えないときは停止中の案内を出す", async () => {
     checkRoutesSearchRateLimitMock.mockResolvedValue({ kind: "unavailable" });
-    const { default: RouteResultPage } = await import("@/app/routes/result/page");
 
     const element = await RouteResultPage({
       searchParams: Promise.resolve({
@@ -147,8 +141,6 @@ describe("RouteResultPage", () => {
     });
 
     test("URL を直接開いても結果パスが無ければ Turnstile を表示し、AI 呼び出しへ進まない", async () => {
-      const { default: RouteResultPage } = await import("@/app/routes/result/page");
-
       const element = await RouteResultPage({
         searchParams: Promise.resolve({ ...PARAMS, pass: "crafted" }),
       });
@@ -159,8 +151,6 @@ describe("RouteResultPage", () => {
     });
 
     test("バリアフリーでは Turnstile を求めずに確認できないと案内する", async () => {
-      const { default: RouteResultPage } = await import("@/app/routes/result/page");
-
       const html = renderToStaticMarkup(
         await RouteResultPage({ searchParams: Promise.resolve({ ...PARAMS, mode: "accessible" }) })
       );
@@ -171,7 +161,6 @@ describe("RouteResultPage", () => {
 
     test("サイトキーが未設定なら停止中の案内を出す", async () => {
       delete process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
-      const { default: RouteResultPage } = await import("@/app/routes/result/page");
 
       const html = renderToStaticMarkup(
         await RouteResultPage({ searchParams: Promise.resolve(PARAMS) })
