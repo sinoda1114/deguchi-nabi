@@ -15,12 +15,19 @@ vi.mock("next/headers", () => ({
     set: (name: string, value: string) => void cookieJar.set(name, value),
   }),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  redirect: (path: string) => {
+    throw new Error(`redirect:${path}`);
+  },
+}));
 
 const { createSession } = await import("@/lib/auth/session");
 const { createUser } = await import("@/lib/store/user-repository");
 const { addFavorite } = await import("@/lib/store/favorite-repository");
 const { addHistoryEntry } = await import("@/lib/store/history-repository");
+const { createFeedback } = await import("@/lib/store/feedback-repository");
+const { default: AdminFeedbackPage } = await import("@/app/admin/feedback/page");
 
 const PAGES: [string, () => Promise<ReactElement>][] = [
   ["ホーム", async () => (await import("@/app/page")).default()],
@@ -34,16 +41,19 @@ const QUERY = {
 };
 
 describe("会員の画面", () => {
+  let userId: string;
+
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-31T15:30:00Z") });
     const db = await openTursoTestDb();
     const user = await createUser("u@example.com", "password123");
-    await createSession(user!.userId);
+    userId = user!.userId;
+    await createSession(userId);
     for (const name of ["1件目", "2件目", "3件目", "4件目"]) {
-      await addFavorite(user!.userId, "r", name, QUERY);
+      await addFavorite(userId, "r", name, QUERY);
     }
     await addHistoryEntry({
-      userId: user!.userId,
+      userId,
       originLabel: "西谷駅",
       destinationLabel: "横浜駅",
       query: QUERY,
@@ -85,5 +95,21 @@ describe("会員の画面", () => {
   test("ホームには、新しく保存した3件を新しい順に出す", async () => {
     const html = renderToStaticMarkup(await PAGES[0][1]());
     expect(html.match(/\d件目/g)).toEqual(["4件目", "3件目", "2件目"]);
+  });
+
+  test("管理画面は、一般の会員をトップへ戻し、管理者には報告を出す", async () => {
+    await createFeedback({
+      userId: "reporter",
+      routeGuideId: "r1",
+      category: "wrong_exit",
+      targetEntity: "横浜駅 南口",
+      reportedValue: null,
+      suggestedValue: null,
+      comment: null,
+    });
+    await expect(AdminFeedbackPage()).rejects.toThrow(/^redirect:\/$/);
+
+    vi.stubEnv("ADMIN_USER_IDS", userId);
+    expect(renderToStaticMarkup(await AdminFeedbackPage())).toContain("横浜駅 南口");
   });
 });

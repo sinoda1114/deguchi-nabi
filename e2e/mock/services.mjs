@@ -38,6 +38,15 @@ function answerGemini(body) {
   return { candidates: [{ ...candidate, finishReason: "STOP" }] };
 }
 
+/** 答えられなかった要求。1件でもあれば global-teardown.ts が E2E を失敗にする。 */
+const unanswered = [];
+
+function recordUnanswered(error) {
+  console.error("[mock]", error);
+  unanswered.push(String(error));
+  return { message: String(error) };
+}
+
 function toHranaValue(value) {
   if (value === null) return { type: "null" };
   if (typeof value === "number") return { type: "integer", value: String(value) };
@@ -49,8 +58,8 @@ function fromHranaValue({ type, value }) {
   return type === "integer" ? Number(value) : value;
 }
 
-function execute({ sql, args = [] }) {
-  const statement = db.prepare(sql);
+function execute({ sql, sql_id, args = [] }, storedSql) {
+  const statement = db.prepare(sql ?? storedSql.get(sql_id));
   const values = args.map(fromHranaValue);
   const names = statement.columns().map((column) => column.name);
   if (names.length === 0) {
@@ -65,15 +74,54 @@ function execute({ sql, args = [] }) {
   };
 }
 
-function answer(request) {
-  try {
-    if (request.type === "close") return { type: "ok", response: { type: "close" } };
-    if (request.type !== "execute") throw new Error(`未対応の要求です: ${request.type}`);
-    return { type: "ok", response: { type: "execute", result: execute(request.stmt) } };
-  } catch (error) {
-    console.error("[mock turso]", error);
-    return { type: "error", error: { message: String(error) } };
+/** 各命令を、前の命令の成否で決まる条件に合うときだけ実行する。COMMIT と ROLLBACK もこの条件で選ばれる。 */
+function executeBatch({ steps }, storedSql) {
+  const step_results = [];
+  const step_errors = [];
+  const holds = (condition) => {
+    if (!condition) return true;
+    if (condition.type === "ok") return step_results[condition.step] !== null;
+    if (condition.type === "not") return !holds(condition.cond);
+    throw new Error(`未対応の条件です: ${condition.type}`);
+  };
+  for (const [i, { stmt, condition }] of steps.entries()) {
+    step_results[i] = null;
+    step_errors[i] = null;
+    if (!holds(condition)) continue;
+    try {
+      step_results[i] = execute(stmt, storedSql);
+    } catch (error) {
+      step_errors[i] = recordUnanswered(error);
+    }
   }
+  return { step_results, step_errors };
+}
+
+function respond(request, storedSql) {
+  switch (request.type) {
+    case "close":
+      return {};
+    case "store_sql":
+      storedSql.set(request.sql_id, request.sql);
+      return {};
+    case "execute":
+      return { result: execute(request.stmt, storedSql) };
+    case "batch":
+      return { result: executeBatch(request.batch, storedSql) };
+    default:
+      throw new Error(`未対応の要求です: ${request.type}`);
+  }
+}
+
+function answerPipeline({ requests }) {
+  const storedSql = new Map();
+  return requests.map((request) => {
+    try {
+      return { type: "ok", response: { type: request.type, ...respond(request, storedSql) } };
+    } catch (error) {
+      return { type: "error", error: recordUnanswered(error) };
+    }
+  });
 }
 
 function searchStations(params) {
@@ -92,15 +140,13 @@ createServer(async (req, res) => {
     res.end(JSON.stringify(json));
   };
   if (url.pathname === "/health") return reply(200, {});
+  if (url.pathname === "/unanswered") return reply(200, unanswered);
   if (url.pathname === "/v2/pipeline") {
-    return reply(200, {
-      baton: null,
-      base_url: null,
-      results: JSON.parse(body).requests.map(answer),
-    });
+    return reply(200, { baton: null, base_url: null, results: answerPipeline(JSON.parse(body)) });
   }
   if (url.pathname === "/heartrails") return reply(200, searchStations(url.searchParams));
   if (url.pathname === "/gemini") return reply(200, answerGemini(body));
   if (url.pathname === "/turnstile") return reply(200, { success: true });
+  recordUnanswered(`未対応の宛先です: ${req.method} ${url.pathname}`);
   return reply(404, {});
 }).listen(Number(process.env.MOCK_PORT), "127.0.0.1");
