@@ -1,10 +1,6 @@
 import type { RouteMode } from "@/lib/domain/route";
-import type { SearchCandidate } from "@/lib/services/place-resolution";
+import { parseSearchCandidate, type SearchCandidate } from "@/lib/services/place-resolution";
 import { decodeHeartRailsStationId } from "@/lib/integrations/station-provider/heartrails";
-import {
-  isValidDestination,
-  isValidStation,
-} from "@/lib/services/local-favorite-destinations";
 import { isRouteMode } from "@/lib/services/route-search-query";
 import type { OriginChoice } from "@/lib/services/origin-choice";
 
@@ -25,14 +21,6 @@ function isOriginChoice(value: unknown): value is OriginChoice {
   return (
     value.type === "home_station" ||
     (value.type === "station" && typeof value.stationId === "string")
-  );
-}
-
-function isSearchCandidate(value: unknown): value is SearchCandidate {
-  if (!isRecord(value)) return false;
-  return (
-    (value.kind === "station" && isValidStation(value.station)) ||
-    (value.kind === "place" && isValidDestination(value.destination))
   );
 }
 
@@ -58,7 +46,7 @@ export function loadSearchFormDraft(): SearchFormDraft | null {
     if (!isRecord(parsed)) return null;
     return {
       origin: isOriginChoice(parsed.origin) ? withCoordinates(parsed.origin) : null,
-      destination: isSearchCandidate(parsed.destination) ? parsed.destination : null,
+      destination: parseSearchCandidate(parsed.destination),
       mode: isRouteMode(parsed.mode) ? parsed.mode : "easy",
     };
   } catch {

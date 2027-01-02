@@ -1,6 +1,5 @@
-import type { Destination, Station } from "@/lib/domain/station";
 import type { FavoriteDestination } from "@/lib/domain/user";
-import type { FavoriteDestinationInput } from "./place-resolution";
+import { parseSearchCandidate, type FavoriteDestinationInput } from "./place-resolution";
 
 const STORAGE_KEY = "deguchi-nabi:local-favorite-destinations";
 /** 未ログインユーザーのローカル保存分を表す疑似userId。サーバー側のuserIdとは無関係。 */
@@ -22,53 +21,24 @@ function isSameTarget(existing: FavoriteDestination, input: FavoriteDestinationI
   return false;
 }
 
-export function isValidStation(value: unknown): value is Station {
-  if (!value || typeof value !== "object") return false;
-  const s = value as Record<string, unknown>;
-  return (
-    typeof s.stationId === "string" &&
-    typeof s.stationName === "string" &&
-    typeof s.operator === "string" &&
-    Array.isArray(s.lines) &&
-    typeof s.prefecture === "string" &&
-    typeof s.latitude === "number" &&
-    typeof s.longitude === "number"
-  );
-}
-
-export function isValidDestination(value: unknown): value is Destination {
-  if (!value || typeof value !== "object") return false;
-  const d = value as Record<string, unknown>;
-  return (
-    typeof d.destinationId === "string" &&
-    typeof d.name === "string" &&
-    typeof d.category === "string" &&
-    typeof d.address === "string" &&
-    typeof d.latitude === "number" &&
-    typeof d.longitude === "number" &&
-    Array.isArray(d.nearestStationCandidates)
-  );
-}
-
 /**
  * localStorageはユーザー本人が自由に書き換えられる領域のため、パースが通っても
  * 中身の形が壊れている可能性がある(手動編集・別バージョンの残骸等)。
- * サーバー側APIと同じ形の検証をここでも行い、不正な要素は読み捨てる。
+ * 保存の API と同じ関数で確かめる。API が断るものを残すと、開くたびに送り直してしまう。
  */
-function isValidFavoriteDestination(value: unknown): value is FavoriteDestination {
-  if (!value || typeof value !== "object") return false;
-  const f = value as Record<string, unknown>;
+function parseFavoriteDestination(value: unknown): FavoriteDestination | null {
+  const candidate = parseSearchCandidate(value);
+  if (!candidate) return null;
+  const { favoriteDestinationId, userId, label, createdAt } = value as Record<string, unknown>;
   if (
-    typeof f.favoriteDestinationId !== "string" ||
-    typeof f.userId !== "string" ||
-    typeof f.label !== "string" ||
-    typeof f.createdAt !== "string"
+    typeof favoriteDestinationId !== "string" ||
+    typeof userId !== "string" ||
+    typeof label !== "string" ||
+    typeof createdAt !== "string"
   ) {
-    return false;
+    return null;
   }
-  if (f.kind === "station") return isValidStation(f.station);
-  if (f.kind === "place") return isValidDestination(f.destination);
-  return false;
+  return { favoriteDestinationId, userId, label, createdAt, ...candidate };
 }
 
 export function listLocalFavoriteDestinations(): FavoriteDestination[] {
@@ -78,7 +48,10 @@ export function listLocalFavoriteDestinations(): FavoriteDestination[] {
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(isValidFavoriteDestination).slice(0, MAX_LOCAL_FAVORITES);
+    return parsed
+      .map(parseFavoriteDestination)
+      .filter((favorite) => favorite !== null)
+      .slice(0, MAX_LOCAL_FAVORITES);
   } catch {
     // 壊れた/古い形式のデータが残っていても致命的にせず空扱いにする
     return [];

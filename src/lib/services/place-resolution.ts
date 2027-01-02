@@ -3,6 +3,7 @@ import type { FavoriteDestination } from "@/lib/domain/user";
 import type { StationProviderPort } from "@/lib/integrations/station-provider/StationProviderPort";
 import { lookupUnavailableOrThrow } from "@/lib/integrations/lookup-unavailable-error";
 import type { PlaceProviderPort } from "@/lib/integrations/place-provider/PlaceProviderPort";
+import { isValidPlaceId, isValidStationId } from "./route-search-query";
 
 export type SearchCandidate =
   | { kind: "station"; station: Station }
@@ -22,6 +23,14 @@ const MAX_LATITUDE = 90;
 const MIN_LONGITUDE = -180;
 const MAX_LONGITUDE = 180;
 
+function isLatitude(value: unknown): value is number {
+  return typeof value === "number" && value >= MIN_LATITUDE && value <= MAX_LATITUDE;
+}
+
+function isLongitude(value: unknown): value is number {
+  return typeof value === "number" && value >= MIN_LONGITUDE && value <= MAX_LONGITUDE;
+}
+
 /** `Number(null)` は 0 になるため、欠落と空文字は変換前に弾く。 */
 export function parseCoordinatesParam(
   lat: string | null,
@@ -30,10 +39,102 @@ export function parseCoordinatesParam(
   if (!lat || !lng) return null;
   const parsedLat = Number(lat);
   const parsedLng = Number(lng);
-  if (!Number.isFinite(parsedLat) || !Number.isFinite(parsedLng)) return null;
-  if (parsedLat < MIN_LATITUDE || parsedLat > MAX_LATITUDE) return null;
-  if (parsedLng < MIN_LONGITUDE || parsedLng > MAX_LONGITUDE) return null;
-  return { lat: parsedLat, lng: parsedLng };
+  return isLatitude(parsedLat) && isLongitude(parsedLng) ? { lat: parsedLat, lng: parsedLng } : null;
+}
+
+// 検索で出る候補は、URL や路線が長くても数千文字に収まる。
+const MAX_CANDIDATE_JSON_LENGTH = 10_000;
+const DESTINATION_CATEGORIES: readonly Destination["category"][] = [
+  "station",
+  "facility",
+  "shop",
+  "address",
+];
+const BUSINESS_STATUSES: readonly Destination["businessStatus"][] = [
+  undefined,
+  "operational",
+  "closed_temporarily",
+];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
+function isOneOf<T>(allowed: readonly T[], value: unknown): value is T {
+  return allowed.some((item) => item === value);
+}
+
+function parseStation(value: unknown): Station | null {
+  if (!isRecord(value)) return null;
+  const { stationId, stationName, operator, lines, prefecture, latitude, longitude } = value;
+  if (
+    !isValidStationId(stationId) ||
+    typeof stationName !== "string" ||
+    typeof operator !== "string" ||
+    !isStringArray(lines) ||
+    typeof prefecture !== "string" ||
+    !isLatitude(latitude) ||
+    !isLongitude(longitude)
+  ) {
+    return null;
+  }
+  return { stationId, stationName, operator, lines, prefecture, latitude, longitude };
+}
+
+function parseDestination(value: unknown): Destination | null {
+  if (!isRecord(value)) return null;
+  const { destinationId, name, category, address, latitude, longitude } = value;
+  const { nearestStationCandidates, websiteUri, businessStatus } = value;
+  if (
+    !isValidPlaceId(destinationId) ||
+    typeof name !== "string" ||
+    !isOneOf(DESTINATION_CATEGORIES, category) ||
+    typeof address !== "string" ||
+    !isLatitude(latitude) ||
+    !isLongitude(longitude) ||
+    !isStringArray(nearestStationCandidates) ||
+    (websiteUri !== undefined && websiteUri !== null && typeof websiteUri !== "string") ||
+    !isOneOf(BUSINESS_STATUSES, businessStatus)
+  ) {
+    return null;
+  }
+  return {
+    destinationId,
+    name,
+    category,
+    address,
+    latitude,
+    longitude,
+    nearestStationCandidates,
+    websiteUri,
+    businessStatus,
+  };
+}
+
+function parseCandidateTarget(raw: Record<string, unknown>): SearchCandidate | null {
+  if (raw.kind === "station") {
+    const station = parseStation(raw.station);
+    return station && { kind: "station", station };
+  }
+  if (raw.kind === "place") {
+    const destination = parseDestination(raw.destination);
+    return destination && { kind: "place", destination };
+  }
+  return null;
+}
+
+/**
+ * API の本文や端末の保存領域から来た値を、知っている項目だけの候補に組み直す。
+ * 余分な項目は捨て、型に合わないものと長すぎるものは null にする。
+ */
+export function parseSearchCandidate(raw: unknown): SearchCandidate | null {
+  const candidate = isRecord(raw) ? parseCandidateTarget(raw) : null;
+  if (!candidate || JSON.stringify(candidate).length > MAX_CANDIDATE_JSON_LENGTH) return null;
+  return candidate;
 }
 
 /**
